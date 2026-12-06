@@ -15,4 +15,4 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Ping Guruji
-        run: curl -fsS --max-time 90 --retry 2 https://ai-guruji-yhdg.onrender.com/health
+        run: curl -fsS --max-time 90 --retry 2 https://ai-guruji-us.onrender.com/health

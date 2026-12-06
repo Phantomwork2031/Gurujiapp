@@ -56,7 +56,10 @@ PAGE = """<!doctype html>
  header .av { width: 40px; height: 40px; border-radius: 50%; background: #f4b400; display: grid; place-items: center; font-size: 22px; }
  header b { font-size: 18px; display: block; } header small { opacity: .85; }
  header .grow { flex: 1; }
- header button { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); border-radius: 16px; padding: 6px 10px; font-size: 13px; }
+ #reset { background: #fff; color: #075e54; border: 0; border-radius: 22px; padding: 10px 16px;
+          font-size: 16px; font-weight: 700; cursor: pointer; min-height: 44px; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+          touch-action: manipulation; -webkit-tap-highlight-color: rgba(0,0,0,.1); }
+ #reset:active { transform: scale(.96); background: #dcf8c6; }
  #chat { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
  .msg { max-width: 82%; padding: 8px 10px; border-radius: 10px; font-size: 17px; line-height: 1.45; white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
  .me { align-self: flex-end; background: #d9fdd3; } .gj { align-self: flex-start; background: #fff; }
@@ -69,7 +72,7 @@ PAGE = """<!doctype html>
  details { font-size: 12px; color: #555; }
 </style></head><body>
 <header><div class="av">🙏</div><div class="grow"><b>गुरुजी</b><small>online · टेस्ट पेज (सिर्फ़ आपके लिए)</small></div>
-<button id="reset">नई बातचीत</button></header>
+<button id="reset" type="button">🔄 नई बातचीत</button></header>
 <div id="chat"><div class="msg gj">__WELCOME__</div></div>
 <footer><input id="text" placeholder="संदेश लिखें…" autocomplete="off"><button id="send">➤</button></footer>
 <script>
@@ -101,8 +104,6 @@ async function send() {
 }
 document.getElementById('send').onclick = send;
 text.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
-document.getElementById('reset').onclick = () => {
-  state = {step: 'name', history: []};
-  chat.innerHTML = '<div class="msg gj">__WELCOME__</div>';
-};
+// Start over: reloading the page gives a completely fresh conversation.
+document.getElementById('reset').addEventListener('click', () => { window.location.reload(); });
 </script></body></html>"""
