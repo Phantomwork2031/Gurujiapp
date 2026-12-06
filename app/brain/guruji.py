@@ -44,6 +44,7 @@ class Reply:
     input_tokens: int = 0
     output_tokens: int = 0
     seconds: float = 0.0
+    detail: str | None = None     # owner-only explanation, e.g. why the AI was busy
 
 
 class GurujiBrain:
@@ -74,9 +75,10 @@ class GurujiBrain:
         try:
             result = self.router.chat(messages, paid_member=paid_member)
         except AllProvidersBusy as exc:
-            log.warning("All AI providers busy: %s", exc)
+            detail = self._explain_busy(paid_member) or str(exc)
+            log.warning("All AI providers busy: %s", detail)
             return Reply(g.pick(g.BUSY_HI, g.BUSY_EN, user_text), flags=["busy", *base_flags],
-                         queued=True, is_minor=is_minor)
+                         queued=True, is_minor=is_minor, detail=detail)
 
         text, flags = result.text, list(base_flags)
         totals = [result.input_tokens, result.output_tokens, result.seconds]
@@ -113,3 +115,7 @@ class GurujiBrain:
         return Reply(text, flags=flags, alert_owner=any(f.startswith("output:") for f in flags),
                      is_minor=is_minor, provider=result.provider, model=result.model,
                      input_tokens=totals[0], output_tokens=totals[1], seconds=round(totals[2], 2))
+
+    def _explain_busy(self, paid_member: bool) -> str | None:
+        explain = getattr(self.router, "explain_busy", None)
+        return explain(paid_member) if explain else None

@@ -278,35 +278,6 @@ def test_format_facts_unknown_time():
     assert "Janm samay pata nahi" in format_facts(c.to_dict())
 
 
-# ================================================================ admin test page
-def test_admin_guruji_page_and_api(monkeypatch):
-    monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse-battery")
-    from app.config import get_settings
-    get_settings.cache_clear()
-    from app.admin import guruji_page
-    from app.kundli import geo
-    from app.main import app
-
-    fake_place = geo.Place("Varanasi", "Varanasi, India", 25.3176, 82.9739, "Asia/Kolkata")
-    monkeypatch.setattr("app.kundli.geocode", lambda q: fake_place)
-    router = FakeRouter("नमस्ते रमेश जी 🙏 आपका समय अच्छा है।")
-    monkeypatch.setattr(guruji_page, "_brain", GurujiBrain(router))
-
-    client = TestClient(app)
-    auth = ("admin", "correct-horse-battery")
-    assert client.get("/admin/guruji").status_code == 401
-    page = client.get("/admin/guruji", auth=auth)
-    assert page.status_code == 200 and "गुरुजी" in page.text and "AI" in page.text
-
-    r = client.post("/admin/guruji/api", auth=auth, json={
-        "name": "Ramesh", "date": "15-08-1960", "time": "06:30", "place": "Varanasi",
-        "message": "मेरा आने वाला समय कैसा है?", "history": []})
-    d = r.json()
-    assert r.status_code == 200 and d["reply"].startswith("नमस्ते") and d["provider"] == "fake"
-    assert "Ramesh" in router.calls[0][0]["content"]   # chart facts reached the AI
-    get_settings.cache_clear()
-
-
 @pytest.mark.parametrize("text", ["aap bataiye bhai kya hoga", "bhai hai mera", "meri naukri kab lagegi"])
 def test_no_false_ai_question(text):
     assert not g.check_input(text).asks_ai

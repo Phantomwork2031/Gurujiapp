@@ -58,6 +58,7 @@ class Provider:
     # runtime state
     resting_until: float = 0.0
     disabled: bool = False
+    last_error: str = ""
     model_resting_until: dict[str, float] = field(default_factory=dict)
 
     def available(self, now: float) -> bool:
@@ -120,8 +121,16 @@ class LLMRouter:
     def status(self) -> list[dict]:
         now = time.monotonic()
         return [{"name": p.name, "disabled": p.disabled,
-                 "resting_seconds": max(0, round(p.resting_until - now))}
+                 "resting_seconds": max(0, round(p.resting_until - now)),
+                 "last_error": p.last_error}
                 for p in self.free + self.paid]
+
+    def explain_busy(self, paid_member: bool = False) -> str:
+        """One line for the owner: why no AI answered."""
+        providers = self.providers_for(paid_member)
+        if not providers:
+            return "No AI key found. Add GEMINI_API_KEY in Render → Environment."
+        return " | ".join(f"{p.name}: {p.last_error or 'resting'}" for p in providers)
 
     # ------------------------------------------------------------------ core
     def chat(self, messages: list[dict], *, paid_member: bool = False,
@@ -158,10 +167,12 @@ class LLMRouter:
                 r = self.client.post(f"{p.base_url}/chat/completions", json=body, headers=headers)
         except httpx.TimeoutException:
             log.warning("%s/%s timed out", p.name, model)
+            p.last_error = f"{model}: timed out"
             p.resting_until = time.monotonic() + 30
             return None
         except httpx.HTTPError as exc:
             log.warning("%s/%s network error: %s", p.name, model, exc)
+            p.last_error = f"{model}: network error"
             p.resting_until = time.monotonic() + 30
             return None
 
@@ -171,11 +182,14 @@ class LLMRouter:
                 text = (data["choices"][0]["message"]["content"] or "").strip()
             except (ValueError, KeyError, IndexError, TypeError):
                 log.warning("%s/%s returned an unexpected body", p.name, model)
+                p.last_error = f"{model}: unexpected reply format"
                 return None
             if not text:
                 log.warning("%s/%s returned an empty reply", p.name, model)
+                p.last_error = f"{model}: empty reply"
                 return None
             usage = data.get("usage") or {}
+            p.last_error = ""
             return LLMResult(text, p.name, model,
                              usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
                              round(time.monotonic() - started, 2))
@@ -184,16 +198,24 @@ class LLMRouter:
             wait = _retry_after(r) or 60
             log.warning("%s rate-limited; resting %ss", p.name, wait)
             p.resting_until = time.monotonic() + wait
+            p.last_error = f"{model}: too many requests (free limit), resting {int(wait)}s"
         elif r.status_code in (401, 403):
             log.error("%s rejected the API key (HTTP %s) — check it in Render", p.name, r.status_code)
             p.disabled = True
+            p.last_error = f"key rejected (HTTP {r.status_code}) — check the key in Render"
         elif r.status_code in (400, 404):
             log.warning("%s model %s unavailable (HTTP %s): %s", p.name, model, r.status_code, r.text[:200])
             p.model_resting_until[model] = time.monotonic() + 3600
+            p.last_error = f"{model}: not available (HTTP {r.status_code}) {_short(r.text)}"
         else:
             log.warning("%s/%s HTTP %s", p.name, model, r.status_code)
             p.resting_until = time.monotonic() + 30
+            p.last_error = f"{model}: server error HTTP {r.status_code}"
         return None
+
+
+def _short(text: str) -> str:
+    return " ".join(text.split())[:160]
 
 
 def _retry_after(r: httpx.Response) -> float | None:

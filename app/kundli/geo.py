@@ -33,6 +33,15 @@ class Place:
     longitude: float
     tz_name: str
 
+    @property
+    def short_name(self) -> str:
+        """'Prayagraj, Uttar Pradesh' from Nominatim's long display name."""
+        parts = [p.strip() for p in self.display_name.split(",")]
+        parts = [p for p in parts if p and not p.replace(" ", "").isdigit() and p.lower() != "india"]
+        if len(parts) <= 1:
+            return parts[0] if parts else self.query
+        return f"{parts[0]}, {parts[-1]}"
+
 
 class PlaceNotFound(Exception):
     pass
