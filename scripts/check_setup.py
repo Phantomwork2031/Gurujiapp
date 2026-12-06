@@ -67,9 +67,11 @@ def check_generated_secrets(s: Settings) -> None:
 
 # ---------------------------------------------------------------- service checks
 def check_database(s: Settings) -> None:
-    url = secret(s.database_url)
+    url = s.database_dsn()
     if not url:
         return report("database", SKIP, "DATABASE_URL not set")
+    if "[YOUR-PASSWORD]" in url:
+        return report("database", FAIL, "DATABASE_URL still has [YOUR-PASSWORD]: add DATABASE_PASSWORD")
     try:
         import psycopg
 

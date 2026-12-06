@@ -32,7 +32,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # --- Database (Supabase Postgres) ----------------------------------------
+    # Paste Supabase's connection string as-is. If it still contains
+    # [YOUR-PASSWORD], put the password in DATABASE_PASSWORD and we fill it in.
     database_url: SecretStr | None = None
+    database_password: SecretStr | None = None
 
     # --- LLM providers (Stage 2) ---------------------------------------------
     gemini_api_key: SecretStr | None = None
@@ -82,6 +85,17 @@ class Settings(BaseSettings):
         if isinstance(value, str) and value.strip() == "":
             return None
         return value
+
+    def database_dsn(self) -> str | None:
+        """The full database address, with the password filled in safely."""
+        if self.database_url is None:
+            return None
+        url = self.database_url.get_secret_value().strip()
+        if self.database_password is not None:
+            from urllib.parse import quote
+            pw = quote(self.database_password.get_secret_value().strip(), safe="")
+            url = url.replace("[YOUR-PASSWORD]", pw).replace("[YOUR_PASSWORD]", pw)
+        return url
 
     @property
     def is_production(self) -> bool:

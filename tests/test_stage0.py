@@ -51,3 +51,10 @@ def test_upi_id_format_check():
     assert UPI_ID_PATTERN.match("guruji.astro@okaxis")
     assert not UPI_ID_PATTERN.match("not a upi id")
     assert not UPI_ID_PATTERN.match("9876543210")
+
+
+def test_database_password_is_filled_in(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres.abc:[YOUR-PASSWORD]@aws-0-us-west-1.pooler.supabase.com:5432/postgres")
+    monkeypatch.setenv("DATABASE_PASSWORD", "p@ss/w#rd")
+    s = Settings(_env_file=None)
+    assert s.database_dsn() == "postgresql://postgres.abc:p%40ss%2Fw%23rd@aws-0-us-west-1.pooler.supabase.com:5432/postgres"
