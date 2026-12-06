@@ -1,0 +1,51 @@
+"""
+Stage 0 tests. Run with:  pytest -q
+
+These need no internet and no keys. They prove:
+  1. the app starts and /health answers
+  2. the AI disclosure is present from day one
+  3. config treats blank values as "not set" and keeps secrets masked
+"""
+
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_health_ok():
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
+
+
+def test_root_discloses_ai():
+    body = client.get("/").json()
+    assert "AI" in body["disclosure"]
+
+
+def test_blank_env_values_become_none(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    s = Settings(_env_file=None)
+    assert s.gemini_api_key is None
+
+
+def test_secrets_are_masked(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_super_secret_value")
+    s = Settings(_env_file=None)
+    assert "gsk_super_secret_value" not in repr(s)
+    assert s.groq_api_key.get_secret_value() == "gsk_super_secret_value"
+
+
+def test_paid_mode_defaults_off():
+    assert Settings(_env_file=None).llm_paid_mode is False
+
+
+def test_upi_id_format_check():
+    from scripts.check_setup import UPI_ID_PATTERN
+
+    assert UPI_ID_PATTERN.match("guruji.astro@okaxis")
+    assert not UPI_ID_PATTERN.match("not a upi id")
+    assert not UPI_ID_PATTERN.match("9876543210")

@@ -1,0 +1,12 @@
+# Each stage adds only what it needs.
+# Stage 0
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+pydantic-settings==2.*
+httpx==0.28.*
+psycopg[binary]==3.2.*
+pytest==8.*
+# Stage 1 — kundli engine
+pyswisseph==2.10.3.2   # Swiss Ephemeris, AGPL-3.0
+timezonefinder==9.*
+tzdata                 # time-zone history, so results don't depend on the server

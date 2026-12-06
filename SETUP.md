@@ -1,0 +1,199 @@
+# Accounts, keys and setup
+
+> **Not a coder? You don't need sections 1, 2 or the checker.** The code is already on
+> GitHub and is tested automatically there. You only create accounts and type a few
+> settings into Render. Do the sections in the order your current stage needs:
+>
+> | Stage | Do these sections |
+> |---|---|
+> | 1 (now) | 3 Facebook Page, 8 Render |
+> | 2 | 4 LLM keys |
+> | 3 | 5 Supabase |
+> | 4 | 6 UPI ID |
+>
+> **Never paste keys or passwords into chat, GitHub, or anywhere except Render's
+> Environment page.** The GitHub repo is public.
+
+Developers: after each section, paste the values into your `.env` and run
+`python -m scripts.check_setup` — that service's line should turn `[ OK ]`.
+
+> **Cost rule:** every step below is free. Each section has a **⚠ Money trap** line —
+> the one click that would start costing money. Don't click it.
+
+> **No business registration needed.** Chat runs on our own website and payments go to
+> your personal UPI ID, so there is no Razorpay KYC and no Meta Business Verification.
+
+---
+
+## 1. Your computer
+
+Install:
+- **Python 3.12**. On Pop!_OS / Ubuntu also run
+  `sudo apt install -y build-essential python3.12-dev` (Swiss Ephemeris compiles a little C code).
+- **Git** (git-scm.com) and **VS Code**.
+- FFmpeg is NOT needed until Stage 6.
+
+Then, in the project folder:
+
+```bash
+# Mac / Linux
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+```powershell
+# Windows (PowerShell)
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+A **virtual environment** (`.venv`) is a private copy of Python just for this project,
+so its packages never clash with other projects. Activate it every time you open a new terminal.
+
+Generate a random secret:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Put it in `SESSION_SECRET` (used in Stage 3–5 to sign login cookies).
+
+---
+
+## 2. GitHub
+
+1. Create an account, then a new repository `ai-guruji` (public or private: see the
+   **licence decision** in README.md).
+2. Push this folder:
+   ```bash
+   git init
+   git add .
+   git status          # CHECK: .env must NOT appear in the list
+   git commit -m "Stage 0: project skeleton"
+   git branch -M main
+   git remote add origin https://github.com/<you>/ai-guruji.git
+   git push -u origin main
+   ```
+
+⚠ Money trap: none (GitHub Free).
+
+---
+
+## 3. Facebook Page
+
+1. Create a Facebook Page named e.g. "AI Guruji" (category: Entertainment website / Digital creator).
+2. Bio must say it's an AI. Suggested:
+   *"AI Guruji 🙏 — ek AI Vedic astrologer (insaan nahi). Rozana rashifal. Readings sirf guidance aur entertainment ke liye."*
+3. After Stage 3 gives you a website URL: put it in the Page's **website** field and set an
+   automatic Messenger reply (Meta Business Suite → Inbox → Automations → Instant reply)
+   that says hi and sends the link. No code, no developer app, no App Review.
+
+**Developer app — OPTIONAL, skip for now.** Only needed if, in Stage 6, you want reels
+posted automatically instead of uploading them yourself. We'll decide then.
+
+⚠ Money trap: "Boost post" or any ads. Never needed.
+
+---
+
+## 4. LLM API keys (all free tiers)
+
+| Provider | Where | Paste into |
+|---|---|---|
+| Google Gemini | aistudio.google.com → **Get API key** | `GEMINI_API_KEY` |
+| Groq | console.groq.com → API Keys | `GROQ_API_KEY` |
+| OpenRouter | openrouter.ai → Keys | `OPENROUTER_API_KEY` |
+
+⚠ Money traps:
+- **Gemini:** do NOT "Set up billing" / link a billing account on that Google Cloud
+  project. That moves you to the paid tier and charges per token.
+- **OpenRouter:** do NOT buy credits.
+- **Groq:** do NOT upgrade to the Developer tier.
+
+Privacy note: free tiers may use prompts to improve their models. Our privacy policy
+(Stage 7) will say so, and paid members move to a paid tier later (the `LLM_PAID_MODE` switch).
+
+---
+
+## 5. Supabase (database)
+
+1. supabase.com → sign in with GitHub → **New project**.
+2. Region: **Mumbai (ap-south-1)** — closest to your users.
+3. Set a strong DB password (save it in a password manager).
+4. Click **Connect** → copy the **Session pooler** connection string
+   (works over IPv4, which Render needs). Replace `[YOUR-PASSWORD]`.
+5. Paste into `DATABASE_URL`.
+
+Free projects pause after ~7 days without database activity. While developing, open
+the dashboard at least weekly; once the bot is live, its own traffic keeps it awake.
+
+⚠ Money trap: "Upgrade to Pro", compute add-ons, IPv4 add-on.
+
+---
+
+## 6. UPI ID (payments)
+
+1. Best practice: open (or reuse) a **separate savings account** just for Guruji income,
+   so payments are easy to check and to show in your income-tax return.
+2. Link it in GPay / PhonePe / Paytm / BHIM and note its **UPI ID** (looks like `name@okaxis`).
+3. Put it in `UPI_ID`. The checker prints a sample `upi://pay` link — open that link on
+   your phone with a ₹1 amount to a friend's phone first if you want to see how it looks.
+
+Know this:
+- The payer's app usually shows your **bank-registered name**, not "Guruji". That's fine
+  (it's honest); the website will say "Payment goes to <your name>, who runs AI Guruji".
+- A personal UPI ID sends **no automatic confirmation** to our server. In Stage 4 the user
+  submits their 12-digit UTR, and you tick "Approve" in the admin panel after seeing the
+  money in your bank app. Never approve from a screenshot alone.
+
+⚠ Money trap: none. Personal UPI has no fees.
+
+---
+
+## 7. Nominatim (geocoding — no account)
+
+Set `NOMINATIM_USER_AGENT=AIGuruji/0.1 (youremail@gmail.com)` with your real email.
+Their policy: max 1 request/second, identify yourself, cache results. Stage 1 code will obey this.
+
+---
+
+## 8. Render (hosting)
+
+1. render.com → **Get Started** → sign up **with GitHub** (no card needed).
+   Allow Render to see the `Gurujiapp` repository.
+2. **New → Web Service** → pick `Gurujiapp`.
+3. Fill in:
+   - Name: `ai-guruji` (this becomes `ai-guruji.onrender.com`, or similar if taken)
+   - Region: **Singapore** (closest to India)
+   - Branch: `main` · Runtime: **Python 3**
+   - Build command: `pip install -r requirements.txt`
+   - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - Instance type: **Free**
+4. Under **Environment Variables** add these (Name → Value):
+   - `PYTHON_VERSION` → `3.12.8`
+   - `APP_ENV` → `production`
+   - `ADMIN_PASSWORD` → a long password only you know (12+ characters)
+   - `NOMINATIM_USER_AGENT` → `AIGuruji/0.1 (youremail@gmail.com)` with your real email
+5. **Create Web Service**. The first build takes ~3–5 minutes.
+6. Test: open `https://<your-service>.onrender.com/health` → `{"status":"ok"}`.
+7. Test Stage 1: open `https://<your-service>.onrender.com/admin/kundli`, log in with
+   `admin` + your password, and make a kundli.
+
+Every time code is pushed to GitHub, Render redeploys automatically.
+The free instance sleeps after 15 min idle and takes about a minute to wake — the first
+page after a break is slow. In Stage 3 we add a free keep-warm ping.
+
+⚠ Money trap: choosing any instance type other than **Free**; adding a card for "Starter".
+
+---
+
+## Developer checklist (local)
+
+- [ ] `pytest -q` → all passed
+- [ ] `uvicorn app.main:app --reload` → http://localhost:8000/health shows `{"status":"ok"}`
+- [ ] `python -m scripts.check_setup` → all `[ OK ]` (the optional `meta` line may say SKIP — that's fine)
+- [ ] Your Render URL `/health` shows `{"status":"ok"}`
+- [ ] `git status` never shows `.env`

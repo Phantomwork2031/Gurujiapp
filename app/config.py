@@ -1,0 +1,84 @@
+"""
+Central configuration for AI Guruji.
+
+WHY THIS FILE EXISTS
+--------------------
+Every secret (API keys, tokens, passwords) comes from ENVIRONMENT VARIABLES,
+never from code. Locally those variables are read from a `.env` file (which is
+git-ignored). On Render you type them into the dashboard instead.
+
+`pydantic-settings` reads the environment, converts types (e.g. "true" -> True)
+and validates them. `SecretStr` wraps secrets so that if you accidentally
+print(settings) or log it, you see '**********' instead of the real key.
+To use the real value you must deliberately call `.get_secret_value()`.
+"""
+
+from functools import lru_cache
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",  # unknown variables in .env are ignored, not errors
+    )
+
+    # --- App -----------------------------------------------------------------
+    app_env: str = "development"  # development | production
+    app_base_url: str = "http://localhost:8000"
+    log_level: str = "INFO"
+
+    # --- Database (Supabase Postgres) ----------------------------------------
+    database_url: SecretStr | None = None
+
+    # --- LLM providers (Stage 2) ---------------------------------------------
+    gemini_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    openrouter_api_key: SecretStr | None = None
+    # Stage 7 switch: when true, PAID members' chats go to a paid API tier
+    # (whose data is not used for training). Free users stay on free tiers.
+    llm_paid_mode: bool = False
+
+    # --- Meta / Facebook — OPTIONAL, only for auto-posting reels (Stage 6) ---
+    # Chat happens on our own website, so no Messenger webhook is needed.
+    meta_app_id: str | None = None
+    meta_app_secret: SecretStr | None = None
+    meta_page_id: str | None = None
+    meta_page_access_token: SecretStr | None = None
+    graph_api_version: str = "v26.0"
+
+    # --- UPI payments (Stage 4) — your personal UPI ID, verified manually ----
+    upi_id: str | None = None             # e.g. yourname@okaxis
+    upi_payee_name: str = "Guruji"        # label shown in the UPI app (your
+                                          # bank may still show your real name)
+
+    # --- Admin panel (Stage 5) -----------------------------------------------
+    # Kept only in Render's environment settings, never in the code.
+    admin_username: str = "admin"
+    admin_password: SecretStr | None = None
+    session_secret: SecretStr | None = None
+
+    # --- Geocoding (Stage 1) -------------------------------------------------
+    # Nominatim's usage policy requires an identifying User-Agent with contact info.
+    nominatim_user_agent: str | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value):
+        """Treat `KEY=` (empty) in .env as 'not set' rather than an empty string."""
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.lower() == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Load settings once and reuse them (cached) across the whole app."""
+    return Settings()
