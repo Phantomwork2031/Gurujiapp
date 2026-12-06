@@ -169,7 +169,7 @@ def test_ambiguous_date_is_confirmed():
 def test_unknown_time_skips_to_place():
     c, _ = convo("ok")
     t = run(c, ["Ramesh", "15 aug 1960", "pata nahi", "Prayagraj"])
-    assert t.state["time_unknown"] and "samay pata nahi" in t.replies[0]
+    assert t.state["time_unknown"] and "(samay pata nahi)" in t.replies[0]
 
 
 def test_no_at_confirm_restarts_details():

@@ -1,0 +1,95 @@
+"""
+Stage 3 — the database layer. The same tests run against the in-memory store
+and, when TEST_DATABASE_URL is set (GitHub Actions starts a real Postgres),
+against Postgres too.
+"""
+
+import os
+from datetime import date, time, timedelta
+
+import pytest
+
+from app.db.store import MemoryStore, PgStore, hash_token, member_active, now
+
+PG_URL = os.environ.get("TEST_DATABASE_URL")
+
+
+@pytest.fixture(params=["memory", "postgres"])
+def store(request):
+    if request.param == "memory":
+        yield MemoryStore()
+        return
+    if not PG_URL:
+        pytest.skip("TEST_DATABASE_URL not set")
+    import psycopg
+    with psycopg.connect(PG_URL, autocommit=True) as c:
+        c.execute("drop table if exists messages, alerts, geocode_cache, users cascade")
+    s = PgStore(PG_URL, max_size=2)
+    s.init()
+    s.init()          # running the schema twice must be harmless
+    yield s
+    s.close()
+
+
+def test_users_roundtrip(store):
+    u = store.create_user(hash_token("abc"))
+    assert store.user_by_token(hash_token("abc"))["id"] == u["id"]
+    assert store.user_by_token(hash_token("nope")) is None
+    store.update_user(u["id"], name="Raj", dob=date(2000, 1, 19), birth_time=time(6, 30),
+                      place="Prayagraj", state={"step": "chat", "history": [{"role": "user", "content": "हिंदी"}]},
+                      free_used=1, is_minor=False)
+    got = store.user(u["id"])
+    assert got["name"] == "Raj" and got["dob"] == date(2000, 1, 19) and got["birth_time"] == time(6, 30)
+    assert got["state"]["history"][0]["content"] == "हिंदी" and got["free_used"] == 1
+    with pytest.raises(ValueError):
+        store.update_user(u["id"], token_hash="hack")
+
+
+def test_messages_and_polling(store):
+    u = store.create_user(hash_token("t"))
+    m1 = store.add_message(u["id"], "user", "namaste")
+    m2 = store.add_message(u["id"], "guruji", "नमस्ते 🙏", flags=["x"], provider="gemini", model="m", tokens=10, seconds=1.5)
+    assert [m["id"] for m in store.messages(u["id"])] == [m1["id"], m2["id"]]
+    assert [m["text"] for m in store.messages(u["id"], after_id=m1["id"])] == ["नमस्ते 🙏"]
+    assert store.messages(u["id"])[1]["flags"] == ["x"]
+    store.set_message_status(m1["id"], "queued")
+    assert store.messages(u["id"])[0]["status"] == "queued"
+    assert store.count_user_messages_since(u["id"], now() - timedelta(minutes=5)) == 1
+
+
+def test_list_users_and_alerts(store):
+    a = store.create_user(hash_token("a"))
+    b = store.create_user(hash_token("b"))
+    store.add_message(a["id"], "user", "first")
+    store.add_message(b["id"], "user", "latest")
+    store.add_alert(b["id"], "crisis", "जीना नहीं")
+    rows = store.list_users()
+    assert rows[0]["id"] == b["id"] and rows[0]["last_text"] == "latest" and rows[0]["open_alerts"] == 1
+    assert len(store.alerts()) == 1
+    store.resolve_alerts(b["id"])
+    assert store.alerts() == []
+
+
+def test_queued_and_delete(store):
+    u = store.create_user(hash_token("q"))
+    store.update_user(u["id"], state={"queued_question": "naukri?"})
+    assert [x["id"] for x in store.users_with_queued()] == [u["id"]]
+    store.update_user(u["id"], paused=True)
+    assert store.users_with_queued() == []
+    store.add_message(u["id"], "user", "x")
+    store.add_alert(u["id"], "crisis", "")
+    store.delete_user(u["id"])
+    assert store.user(u["id"]) is None and store.messages(u["id"]) == [] and store.alerts() == []
+
+
+def test_geocode_cache(store):
+    assert store.geocode_get("varanasi") is None
+    store.geocode_put("varanasi", "Varanasi, Uttar Pradesh, India", 25.3, 82.9, "Asia/Kolkata")
+    store.geocode_put("varanasi", "dupe", 0, 0, "UTC")   # first one wins
+    assert store.geocode_get("varanasi")["display_name"].startswith("Varanasi")
+
+
+def test_member_active():
+    assert not member_active({"member_until": None})
+    assert member_active({"member_until": now() + timedelta(days=1)})
+    assert not member_active({"member_until": now() - timedelta(days=1)})

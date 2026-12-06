@@ -69,8 +69,10 @@ S = {
                       "Yeh jagah nahi mili 🙏 Paas ke bade shehar ya zile ka naam likhiye."),
     "place_down": ("अभी जगह ढूँढने में थोड़ी दिक्कत है 🙏 एक मिनट बाद फिर से लिखिए।",
                    "Abhi jagah dhoondhne mein thodi dikkat hai 🙏 Ek minute baad phir se likhiye."),
-    "confirm": ("तो {name} जी, आपका जन्म {date}, {time} को {place} में हुआ।\nसही है? हाँ या नहीं लिखें।",
-                "To {name} ji, aapka janm {date}, {time} ko {place} mein hua.\nSahi hai? Haan ya nahi likhein."),
+    "confirm": ("तो {name} जी, आपका जन्म {date}{time} को {place} में हुआ।\nसही है? हाँ या नहीं लिखें।",
+                "To {name} ji, aapka janm {date}{time} ko {place} mein hua.\nSahi hai? Haan ya nahi likhein."),
+    "confirm_no_time": ("तो {name} जी, आपका जन्म {date} को {place} में हुआ (समय पता नहीं)।\nसही है? हाँ या नहीं लिखें।",
+                        "To {name} ji, aapka janm {date} ko {place} mein hua (samay pata nahi).\nSahi hai? Haan ya nahi likhein."),
     "time_unknown_words": ("समय पता नहीं", "samay pata nahi"),
     "confirm_unclear": ("बस हाँ या नहीं लिख दीजिए 🙏", "Bas haan ya nahi likh dijiye 🙏"),
     "restart": ("कोई बात नहीं 🙏 फिर से बताइए, आपकी जन्म तिथि क्या है?",
@@ -107,6 +109,7 @@ class Turn:
     seconds: float = 0.0
     tokens: int = 0
     detail: str | None = None     # e.g. why the AI was busy (shown to the owner only)
+    answered: bool = False        # an astrology question was answered (counts toward free questions)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -296,8 +299,9 @@ class Conversation:
 
     def _confirm_text(self, state: dict, deva: bool) -> str:
         d = P.say_date(date.fromisoformat(state["dob"]), deva)
-        t = (P.say_time(time.fromisoformat(state["time"]), deva) if state.get("time")
-             else say("time_unknown_words", deva))
+        if not state.get("time"):
+            return say("confirm_no_time", deva, name=state["name"], date=d, place=state["place"])
+        t = ", " + P.say_time(time.fromisoformat(state["time"]), deva)
         return say("confirm", deva, name=state["name"], date=d, time=t, place=state["place"])
 
     def _find_place(self, candidates: list[str]) -> Place | None:
@@ -496,7 +500,16 @@ class Conversation:
         return Turn([reply.text], state, flags=reply.flags, pause_chat=reply.pause_chat,
                     alert_owner=reply.alert_owner, queued=reply.queued, is_minor=reply.is_minor,
                     provider=reply.provider, model=reply.model, seconds=reply.seconds,
-                    tokens=reply.input_tokens + reply.output_tokens, detail=reply.detail)
+                    tokens=reply.input_tokens + reply.output_tokens, detail=reply.detail,
+                    answered=not reply.queued and not reply.pause_chat)
+
+    def answer_queued(self, state: dict) -> Turn | None:
+        """Try again to answer a question that arrived while the AI was busy."""
+        state = dict(state)
+        question = state.pop("queued_question", None)
+        if not question or state.get("step") != "chat":
+            return None
+        return self._answer(state, question)
 
 
 # ---------------------------------------------------------------- module helpers

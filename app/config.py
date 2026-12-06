@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     meta_page_access_token: SecretStr | None = None
     graph_api_version: str = "v26.0"
 
+    # --- Membership ----------------------------------------------------------
+    free_questions: int = 1               # astrology answers before membership is needed
+    membership_price: int = 299           # ₹ for 30 days of chat
+
     # --- UPI payments (Stage 4) — your personal UPI ID, verified manually ----
     upi_id: str | None = None             # e.g. yourname@okaxis
     upi_payee_name: str = "Guruji"        # label shown in the UPI app (your

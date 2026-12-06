@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#075e54">
+<title>गुरुजी</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23f59e0b'/><text x='50' y='68' font-size='52' text-anchor='middle'>🙏</text></svg>">
+<style>
+  :root {
+    --green-dark: #075e54; --green: #00a884; --bubble-me: #d9fdd3; --bg: #efeae2;
+    --text: #111b21; --muted: #667781; --saffron: #f59e0b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans", sans-serif;
+    color: var(--text); background: var(--bg);
+    display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden;
+  }
+
+  /* ---------- header ---------- */
+  header {
+    background: var(--green-dark); color: #fff; display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); flex: none;
+    box-shadow: 0 1px 3px rgba(0,0,0,.2); position: relative; z-index: 2;
+  }
+  .avatar {
+    width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    background: radial-gradient(circle at 30% 30%, #fcd34d, var(--saffron) 60%, #d97706); font-size: 24px;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.35);
+  }
+  .who { flex: 1; min-width: 0; }
+  .who b { display: block; font-size: 19px; font-weight: 600; letter-spacing: .2px; }
+  .who small { display: block; font-size: 14px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu-btn { background: none; border: 0; color: #fff; font-size: 26px; width: 44px; height: 44px; border-radius: 50%; }
+  .menu-btn:active { background: rgba(255,255,255,.15); }
+  .menu {
+    position: absolute; right: 10px; top: calc(100% - 6px); background: #fff; color: var(--text);
+    border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.2); overflow: hidden; display: none; min-width: 210px;
+  }
+  .menu.open { display: block; }
+  .menu button, .menu a {
+    display: block; width: 100%; text-align: left; padding: 14px 16px; font-size: 16px; border: 0;
+    background: none; color: inherit; text-decoration: none; font-family: inherit;
+  }
+  .menu button:active, .menu a:active { background: #f0f2f5; }
+
+  /* ---------- chat ---------- */
+  #chat {
+    flex: 1; overflow-y: auto; padding: 10px 10px 6px; display: flex; flex-direction: column; gap: 4px;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(rgba(0,0,0,.035) 1.2px, transparent 1.3px),
+      radial-gradient(rgba(0,0,0,.025) 1.2px, transparent 1.3px);
+    background-size: 26px 26px; background-position: 0 0, 13px 13px;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  .day {
+    align-self: center; background: #fff; color: var(--muted); font-size: 13px; padding: 5px 12px;
+    border-radius: 8px; margin: 6px 0; box-shadow: 0 1px .5px rgba(11,20,26,.13);
+  }
+  .note {
+    align-self: center; background: #fff5c4; color: #54656f; font-size: 13.5px; text-align: center;
+    padding: 7px 12px; border-radius: 8px; margin: 4px 16px 8px; line-height: 1.4; max-width: 340px;
+  }
+  .msg {
+    position: relative; max-width: 84%; padding: 7px 10px 6px; border-radius: 10px; font-size: 17.5px;
+    line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; box-shadow: 0 1px .5px rgba(11,20,26,.13);
+    animation: pop .16s ease-out;
+  }
+  @keyframes pop { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .msg.gj { align-self: flex-start; background: #fff; border-top-left-radius: 0; }
+  .msg.me { align-self: flex-end; background: var(--bubble-me); border-top-right-radius: 0; }
+  .msg.gj.tail::before, .msg.me.tail::before {
+    content: ""; position: absolute; top: 0; width: 8px; height: 13px;
+  }
+  .msg.gj.tail::before { left: -8px; background: linear-gradient(to bottom left, #fff 50%, transparent 50%); }
+  .msg.me.tail::before { right: -8px; background: linear-gradient(to bottom right, var(--bubble-me) 50%, transparent 50%); }
+  .msg:not(.tail) { border-radius: 10px; }
+  .meta { float: right; margin: 6px 0 -4px 10px; font-size: 11.5px; color: var(--muted); white-space: nowrap; line-height: 1; }
+  .tick { color: #53bdeb; margin-left: 3px; }
+  .tick.wait { color: var(--muted); }
+  .typing { align-self: flex-start; background: #fff; border-radius: 10px; border-top-left-radius: 0; padding: 12px 14px; display: none; }
+  .typing.show { display: flex; gap: 4px; }
+  .typing i { width: 8px; height: 8px; border-radius: 50%; background: #9aa5ab; animation: blink 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+
+  /* ---------- quick replies ---------- */
+  #chips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 10px 2px; flex: none; scrollbar-width: none; }
+  #chips::-webkit-scrollbar { display: none; }
+  #chips:empty { display: none; }
+  .chip {
+    flex: none; background: #fff; color: var(--green-dark); border: 1.5px solid #b7e4d8; border-radius: 20px;
+    padding: 9px 15px; font-size: 16px; font-family: inherit; box-shadow: 0 1px .5px rgba(11,20,26,.1);
+  }
+  .chip:active { background: #e7f8f2; }
+
+  /* ---------- input ---------- */
+  footer {
+    display: flex; align-items: flex-end; gap: 8px; padding: 6px 8px; flex: none;
+    padding-bottom: max(8px, env(safe-area-inset-bottom)); background: var(--bg);
+  }
+  .box { flex: 1; background: #fff; border-radius: 24px; display: flex; align-items: flex-end; min-height: 50px;
+         box-shadow: 0 1px .5px rgba(11,20,26,.13); }
+  textarea {
+    flex: 1; border: 0; outline: 0; resize: none; background: transparent; font: inherit; font-size: 17.5px;
+    line-height: 1.4; padding: 13px 16px; max-height: 130px; color: var(--text);
+  }
+  textarea::placeholder { color: #8696a0; }
+  .round {
+    width: 50px; height: 50px; border-radius: 50%; border: 0; background: var(--green); color: #fff; flex: none;
+    display: grid; place-items: center; font-size: 22px; box-shadow: 0 1px 2px rgba(0,0,0,.2);
+  }
+  .round:active { transform: scale(.94); }
+  .round:disabled { opacity: .55; }
+  .round.listening { background: #e53935; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(229,57,53,.5); } 100% { box-shadow: 0 0 0 14px rgba(229,57,53,0); } }
+  .round svg { width: 24px; height: 24px; fill: currentColor; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 86px; transform: translateX(-50%); background: #323232; color: #fff;
+    padding: 10px 16px; border-radius: 8px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none;
+    max-width: 90vw; text-align: center; z-index: 5;
+  }
+  .toast.show { opacity: 1; }
+  @media (min-width: 700px) {
+    body { max-width: 560px; margin: 0 auto; box-shadow: 0 0 30px rgba(0,0,0,.12); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="avatar" aria-hidden="true">🙏</div>
+  <div class="who"><b>गुरुजी</b><small id="status">online</small></div>
+  <button class="menu-btn" id="menuBtn" aria-label="मेनू">⋮</button>
+  <div class="menu" id="menu" role="menu">
+    <button id="deleteBtn" role="menuitem">🗑️ मेरी जानकारी मिटाएँ</button>
+    <a href="__SOURCE__" target="_blank" rel="noopener" role="menuitem">📄 Source code</a>
+  </div>
+</header>
+
+<main id="chat" aria-live="polite">
+  <div class="day">आज</div>
+  <div class="typing" id="typing" aria-label="गुरुजी लिख रहे हैं"><i></i><i></i><i></i></div>
+</main>
+
+<div id="chips"></div>
+
+<footer>
+  <div class="box"><textarea id="text" rows="1" placeholder="यहाँ लिखें…" aria-label="संदेश"></textarea></div>
+  <button class="round" id="action" aria-label="भेजें">
+    <svg id="iconSend" viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+    <svg id="iconMic" viewBox="0 0 24 24" style="display:none"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+  </button>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const chat = document.getElementById('chat'), typing = document.getElementById('typing');
+  const text = document.getElementById('text'), action = document.getElementById('action');
+  const chipsEl = document.getElementById('chips'), statusEl = document.getElementById('status');
+  const iconSend = document.getElementById('iconSend'), iconMic = document.getElementById('iconMic');
+  const menu = document.getElementById('menu');
+  const KEY = 'guruji_token';
+  let token = null, lastId = 0, busy = false, waiting = false, pollTimer = null, lastSender = null;
+
+  // ---------- storage (some in-app browsers block it; the cookie is the backup)
+  const store = {
+    get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+    set(v) { try { localStorage.setItem(KEY, v); } catch (e) {} },
+    clear() { try { localStorage.removeItem(KEY); } catch (e) {} },
+  };
+
+  function toast(msg) {
+    const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  const hhmm = iso => new Date(iso).toLocaleTimeString('hi-IN', { hour: 'numeric', minute: '2-digit' });
+
+  function bubble(m) {
+    const mine = m.from === 'me';
+    const d = document.createElement('div');
+    d.className = 'msg ' + (mine ? 'me' : 'gj') + (lastSender !== m.from ? ' tail' : '');
+    lastSender = m.from;
+    d.textContent = m.text;
+    const meta = document.createElement('span'); meta.className = 'meta';
+    meta.textContent = hhmm(m.at);
+    if (mine) {
+      const tick = document.createElement('span');
+      tick.className = 'tick' + (m.pending ? ' wait' : ''); tick.textContent = m.pending ? '🕓' : '✓✓';
+      meta.appendChild(tick);
+    }
+    d.appendChild(meta);
+    if (m.id) d.dataset.id = m.id;
+    chat.insertBefore(d, typing);
+    return d;
+  }
+
+  function render(list) {
+    list.forEach(m => {
+      if (m.id && chat.querySelector(`.msg[data-id="${m.id}"]`)) {   // update (e.g. pending -> sent)
+        const tick = chat.querySelector(`.msg[data-id="${m.id}"] .tick`);
+        if (tick && !m.pending) { tick.className = 'tick'; tick.textContent = '✓✓'; }
+        return;
+      }
+      bubble(m);
+      if (m.id > lastId) lastId = m.id;
+    });
+    scrollDown();
+  }
+
+  function chips(list) {
+    chipsEl.innerHTML = '';
+    (list || []).forEach(c => {
+      const b = document.createElement('button'); b.className = 'chip'; b.textContent = c;
+      b.onclick = () => send(c);
+      chipsEl.appendChild(b);
+    });
+  }
+
+  function scrollDown() { requestAnimationFrame(() => { chat.scrollTop = chat.scrollHeight; }); }
+  function setTyping(on) {
+    typing.classList.toggle('show', on);
+    statusEl.textContent = on ? 'लिख रहे हैं…' : 'online';
+    if (on) scrollDown();
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['X-Guruji-Token'] = token;
+    const r = await fetch(path, { ...opts, headers, credentials: 'same-origin' });
+    if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
+    return r.json();
+  }
+
+  // ---------- start
+  async function open() {
+    token = store.get();
+    try {
+      const d = await api('/api/open', { method: 'POST', body: '{}' });
+      token = d.token; store.set(token);
+      render(d.messages); chips(d.chips); waiting = d.waiting;
+    } catch (e) {
+      statusEl.textContent = 'जुड़ रहे हैं…';
+      setTimeout(open, 3000);
+      return;
+    }
+    schedulePoll();
+  }
+
+  // ---------- send
+  async function send(value) {
+    const msg = (value ?? text.value).trim();
+    if (!msg || busy) return;
+    busy = true; action.disabled = true;
+    if (value === undefined) { text.value = ''; autosize(); }
+    chips([]);
+    const temp = bubble({ from: 'me', text: msg, at: new Date().toISOString(), pending: true });
+    scrollDown();
+    setTimeout(() => busy && setTyping(true), 350);
+    try {
+      const d = await api('/api/send', { method: 'POST', body: JSON.stringify({ text: msg }) });
+      temp.remove(); lastSender = null; rebuildTails();
+      setTyping(false);
+      if (d.deleted) {
+        store.clear(); token = null;
+        render(d.messages.map(m => ({ ...m, id: 0 })));
+        setTimeout(() => location.reload(), 3500);
+        return;
+      }
+      render(d.messages); chips(d.chips); waiting = d.waiting;
+    } catch (e) {
+      setTyping(false); temp.remove(); rebuildTails();
+      text.value = msg; autosize(); updateButton();
+      if (e.status === 401) { store.clear(); token = null; toast('बातचीत फिर से शुरू हो रही है…'); setTimeout(() => location.reload(), 1200); }
+      else toast('नेटवर्क की दिक्कत — दोबारा भेजें 🙏');
+    } finally {
+      busy = false; action.disabled = false; updateButton(); schedulePoll();
+    }
+  }
+
+  function rebuildTails() {
+    let prev = null;
+    chat.querySelectorAll('.msg').forEach(el => {
+      const who = el.classList.contains('me') ? 'me' : 'guruji';
+      el.classList.toggle('tail', who !== prev); prev = who;
+    });
+    lastSender = prev;
+  }
+
+  // ---------- polling: late answers and owner replies
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, waiting ? 4000 : 15000);
+  }
+  async function poll() {
+    if (document.visibilityState !== 'visible' || !token || busy) return schedulePoll();
+    try {
+      const d = await api('/api/poll?after=' + lastId);
+      if (d.messages.length) { render(d.messages); chips(d.chips); }
+      waiting = d.waiting;
+    } catch (e) {}
+    schedulePoll();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(); });
+
+  // ---------- input box: grows with text; mic when empty (if the browser can listen)
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false;
+  function autosize() { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 130) + 'px'; }
+  function updateButton() {
+    const empty = !text.value.trim();
+    const mic = empty && !!Speech && !busy;
+    iconMic.style.display = mic ? '' : 'none'; iconSend.style.display = mic ? 'none' : '';
+    action.setAttribute('aria-label', mic ? 'बोलकर लिखें' : 'भेजें');
+  }
+  text.addEventListener('input', () => { autosize(); updateButton(); });
+  text.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); }
+  });
+  text.addEventListener('focus', () => setTimeout(scrollDown, 250));
+
+  function listen() {
+    if (listening) { rec && rec.stop(); return; }
+    rec = new Speech(); rec.lang = 'hi-IN'; rec.interimResults = true; rec.continuous = false;
+    const before = text.value;
+    rec.onresult = e => {
+      let said = ''; for (const r of e.results) said += r[0].transcript;
+      text.value = (before ? before + ' ' : '') + said; autosize();
+    };
+    rec.onend = () => { listening = false; action.classList.remove('listening'); updateButton(); if (text.value.trim()) text.focus(); };
+    rec.onerror = e => { if (e.error === 'not-allowed') toast('माइक की इजाज़त दें, या लिखकर भेजें'); };
+    try { rec.start(); listening = true; action.classList.add('listening'); toast('बोलिए… 🎤'); }
+    catch (e) { toast('माइक नहीं चल रहा — लिखकर भेजें'); }
+  }
+  action.addEventListener('click', () => {
+    if (!text.value.trim() && Speech && !busy) listen(); else send();
+  });
+
+  // ---------- menu
+  document.getElementById('menuBtn').addEventListener('click', e => { e.stopPropagation(); menu.classList.toggle('open'); });
+  document.addEventListener('click', () => menu.classList.remove('open'));
+  document.getElementById('deleteBtn').addEventListener('click', () => { menu.classList.remove('open'); send('मेरी जानकारी मिटा दो'); });
+
+  // keep the latest message visible when the phone keyboard opens
+  if (window.visualViewport) visualViewport.addEventListener('resize', scrollDown);
+
+  updateButton(); open();
+})();
+</script>
+</body>
+</html>

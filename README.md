@@ -28,7 +28,8 @@ ai-guruji/
 │   ├── config.py        # all settings come from environment variables
 │   ├── kundli/          # Stage 1: ephemeris, lagna, nakshatra, dasha
 │   ├── brain/           # Stage 2: system prompt, LLM router, guardrails
-│   ├── web/             # Stage 3: chat website (pages + chat API)
+│   ├── web/             # Stage 3: chat page, its API, and the chat rules (service.py)
+│   ├── db/              # Stage 3: database schema + store (Postgres / memory)
 │   ├── payments/        # Stage 4: UPI pay link/QR + UTR submission
 │   ├── admin/           # Stage 5: control panel
 │   └── content/         # Stage 6: daily rashifal + reels
@@ -58,7 +59,9 @@ python -m scripts.check_setup    # checks every service you've configured
 - [x] Stage 2 — Guruji's brain: Hindi WhatsApp-style prompt, LLM router with automatic
       fallback (Gemini → Groq → OpenRouter), safety checks in code; Guruji chats naturally (the AI talks, code checks every detail it picks up) and understands
       any format (01/19/2000, 19 जनवरी 2000, subah 6 baje, साढ़े 6, pata nahi); private test chat at `/admin/guruji`
-- [ ] Stage 3 — WhatsApp-style chat website (Hindi, no sign-in)
+- [x] Stage 3 — WhatsApp-style chat website at `/` (Hindi, no sign-in, phone-first, mic input),
+      Supabase storage, free first question, crisis pause + alerts, owner takeover at `/admin/chats`,
+      automatic retry when the AI is busy, "delete my data"
 - [ ] Stage 4 — UPI membership payments
 - [ ] Stage 5 — admin control panel
 - [ ] Stage 6 — daily rashifal + reels
