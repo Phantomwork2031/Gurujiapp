@@ -21,6 +21,13 @@ router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
 
 def check_database() -> tuple[bool, str]:
+    try:
+        return _check_database()
+    except Exception as exc:  # noqa: BLE001 — this page must never crash
+        return False, f"जाँच नहीं हो पाई: {type(exc).__name__}: {str(exc)[:160]}"
+
+
+def _check_database() -> tuple[bool, str]:
     s = get_settings()
     dsn = s.database_dsn()
     if not dsn:
@@ -68,7 +75,10 @@ def status_page() -> str:
     rows = []
     db_ok, db_msg = check_database()
     rows.append(_row(db_ok, "डेटाबेस (Supabase)", db_msg))
-    info = s.database_summary()
+    try:
+        info = s.database_summary()
+    except Exception:  # noqa: BLE001
+        info = {}
     if info:
         rows.append(_row(None, "डेटाबेस विवरण",
                          f"user: {info['user']} · host: {info['host']}:{info['port']} · "

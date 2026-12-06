@@ -102,22 +102,30 @@ class Settings(BaseSettings):
             return None
         from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
+        import re
+
         raw = self.database_url.get_secret_value().strip().strip('"').strip("'")
-        raw = raw.replace("[YOUR-PASSWORD]", "PLACEHOLDER").replace("[YOUR_PASSWORD]", "PLACEHOLDER")
-        parts = urlsplit(raw)
-        if not parts.hostname:
+        # Supabase writes a placeholder in square brackets where the password goes,
+        # e.g. [YOUR-PASSWORD] or [YOUR-DATABASE-PASSWORD]. Accept any wording.
+        raw = re.sub(r"\[[A-Za-z0-9 _\-]*PASSWORD[A-Za-z0-9 _\-]*\]", "PLACEHOLDER", raw, flags=re.IGNORECASE)
+        try:
+            parts = urlsplit(raw)
+            hostname = parts.hostname
+        except ValueError:
+            return raw
+        if not hostname:
             return raw
         user = unquote(parts.username or "postgres")
         password = unquote(parts.password or "")
         if self.database_password is not None:
             password = self.database_password.get_secret_value().strip()
-        if password == "PLACEHOLDER":
-            password = "[YOUR-PASSWORD]"
+
         ref = (self.supabase_project_ref or "").strip()
-        if "pooler.supabase.com" in parts.hostname and "." not in user and ref:
+        # The shared pooler (aws-0-<region>.pooler.supabase.com) needs "postgres.<project id>".
+        if "pooler.supabase.com" in hostname and "." not in user and ref and ref not in hostname:
             user = f"{user}.{ref}"
         netloc = f"{quote(user, safe='.')}:{quote(password, safe='')}"
-        netloc += f"@{parts.hostname}" + (f":{parts.port}" if parts.port else "")
+        netloc += f"@{hostname}" + (f":{parts.port}" if parts.port else "")
         return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
 
     def database_summary(self) -> dict:
@@ -126,10 +134,14 @@ class Settings(BaseSettings):
         if not dsn:
             return {}
         from urllib.parse import unquote, urlsplit
-        parts = urlsplit(dsn)
+        try:
+            parts = urlsplit(dsn)
+            parts.hostname
+        except ValueError:
+            return {"user": "?", "host": "? (line could not be read)", "port": None, "password_set": False}
         pw = unquote(parts.password or "")
         return {"user": unquote(parts.username or ""), "host": parts.hostname or "", "port": parts.port,
-                "password_set": bool(pw) and pw != "[YOUR-PASSWORD]"}
+                "password_set": bool(pw) and pw not in ("[YOUR-PASSWORD]", "PLACEHOLDER")}
 
     @property
     def is_production(self) -> bool:

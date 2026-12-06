@@ -84,3 +84,9 @@ def test_status_hints_missing_project_ref(monkeypatch):
     monkeypatch.setattr(psycopg, "connect", boom)
     page = client.get("/admin/status", auth=auth).text
     assert "SUPABASE_PROJECT_REF" in page and "user: postgres ·" in page
+
+
+def test_status_never_crashes_on_odd_line(monkeypatch):
+    client, auth = _client(monkeypatch, DATABASE_URL="postgresql://postgres:[weird stuff]@host:5432/db")
+    r = client.get("/admin/status", auth=auth)
+    assert r.status_code == 200 and "❌" in r.text

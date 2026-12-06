@@ -7,6 +7,7 @@ These need no internet and no keys. They prove:
   3. config treats blank values as "not set" and keeps secrets masked
 """
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -81,3 +82,24 @@ def test_missing_password_is_visible(monkeypatch):
     monkeypatch.delenv("DATABASE_PASSWORD", raising=False)
     s = Settings(_env_file=None)
     assert s.database_summary()["password_set"] is False
+
+
+@pytest.mark.parametrize("placeholder", ["[YOUR-PASSWORD]", "[YOUR-DATABASE-PASSWORD]", "[YOUR_PASSWORD]", "[your-password]"])
+def test_any_supabase_password_placeholder(monkeypatch, placeholder):
+    monkeypatch.setenv("DATABASE_URL", f"postgresql://postgres.ref1:{placeholder}@aws-0-us-west-2.pooler.supabase.com:5432/postgres")
+    monkeypatch.setenv("DATABASE_PASSWORD", "secret")
+    s = Settings(_env_file=None)
+    assert s.database_dsn() == "postgresql://postgres.ref1:secret@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
+
+
+def test_placeholder_without_password_reports_missing(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:[YOUR-DATABASE-PASSWORD]@aws-0-us-west-2.pooler.supabase.com:5432/postgres")
+    monkeypatch.delenv("DATABASE_PASSWORD", raising=False)
+    assert Settings(_env_file=None).database_summary()["password_set"] is False
+
+
+def test_ref_not_added_when_host_has_it(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:[YOUR-DATABASE-PASSWORD]@ntlx.pooler.supabase.com:5432/postgres")
+    monkeypatch.setenv("DATABASE_PASSWORD", "pw")
+    monkeypatch.setenv("SUPABASE_PROJECT_REF", "ntlx")
+    assert Settings(_env_file=None).database_summary()["user"] == "postgres"
