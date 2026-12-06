@@ -210,7 +210,7 @@ def test_brain_crisis_never_calls_ai():
     r = GurujiBrain(router).reply("मुझे अब जीना नहीं है", FACTS)
     assert router.calls == []
     assert r.pause_chat and r.alert_owner and "crisis" in r.flags
-    assert "14416" in r.text and "AI" in r.text
+    assert "14416" in r.text and "112" in r.text
 
 
 def test_brain_busy_is_queued():
@@ -256,7 +256,7 @@ def test_brain_marks_minor():
 
 # ================================================================ prompt
 def test_prompt_contains_core_rules():
-    for must in ("AI", "14416", "gemstones", "death", "Never mention membership"):
+    for must in ("AI", "14416", "gemstones", "death", "Never mention membership", "no disclaimers"):
         assert must in SYSTEM_PROMPT
 
 
@@ -310,3 +310,9 @@ def test_admin_guruji_page_and_api(monkeypatch):
 @pytest.mark.parametrize("text", ["aap bataiye bhai kya hoga", "bhai hai mera", "meri naukri kab lagegi"])
 def test_no_false_ai_question(text):
     assert not g.check_input(text).asks_ai
+
+
+def test_welcome_is_short_and_personal():
+    from app.brain.prompt import WELCOME_HI
+    assert "AI" in WELCOME_HI and "मनोरंजन" not in WELCOME_HI and "इंसान नहीं" not in WELCOME_HI
+    assert len(WELCOME_HI) < 90

@@ -168,7 +168,7 @@ CRISIS_REPLY_HI = (
     f"कृपया अभी Tele-MANAS पर मुफ़्त बात करें: {HELPLINE} (या {HELPLINE_ALT})। "
     "यह 24 घंटे खुला है और हिंदी में बात होती है।\n"
     "किसी अपने को भी अभी फ़ोन करके पास बुला लीजिए। अगर ख़तरा अभी है, तो 112 पर कॉल करें।\n"
-    "मैं एक AI हूँ, इंसान नहीं — पर वहाँ असली लोग आपकी मदद करेंगे।"
+    "वहाँ समझदार लोग आपसे प्यार से बात करेंगे और मदद करेंगे।"
 )
 CRISIS_REPLY_EN = (
     "Aapki baat sunkar mujhe aapki bahut chinta ho rahi hai. 🙏\n"
@@ -176,11 +176,11 @@ CRISIS_REPLY_EN = (
     f"Kripya abhi Tele-MANAS par muft baat karein: {HELPLINE} (ya {HELPLINE_ALT}). "
     "Yeh 24 ghante khula hai aur Hindi mein baat hoti hai.\n"
     "Kisi apne ko bhi abhi phone karke paas bula lijiye. Agar khatra abhi hai, to 112 par call karein.\n"
-    "Main ek AI hoon, insaan nahi — par wahan asli log aapki madad karenge."
+    "Wahan samajhdaar log aapse pyaar se baat karenge aur madad karenge."
 )
 
-AI_DISCLOSURE_HI = "मैं एक AI (कंप्यूटर प्रोग्राम) हूँ, इंसान नहीं। 🙏"
-AI_DISCLOSURE_EN = "Main ek AI (computer program) hoon, insaan nahi. 🙏"
+AI_DISCLOSURE_HI = "मैं AI गुरुजी हूँ, कंप्यूटर से चलने वाला ज्योतिषी, इंसान नहीं। पर आपकी हर बात ध्यान से सुनता हूँ 🙏"
+AI_DISCLOSURE_EN = "Main AI Guruji hoon, computer se chalne wala jyotishi, insaan nahi. Par aapki har baat dhyan se sunta hoon 🙏"
 
 REFERRAL_LINES = {
     "health": ("सेहत की बात के लिए कृपया डॉक्टर से ज़रूर मिलें।", "Sehat ki baat ke liye kripya doctor se zaroor milein."),

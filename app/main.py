@@ -2,7 +2,7 @@
 AI Guruji — FastAPI entry point.
 
 Stage 0 only has two routes:
-  GET /        -> who we are (with the AI disclosure, from day one)
+  GET /        -> simple welcome page (becomes the chat in Stage 3)
   GET /health  -> tiny "I'm alive" check used by hosting + keep-warm pings
 
 Later stages plug their routers in here:
@@ -16,6 +16,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 
 from app.admin.guruji_page import router as admin_guruji_router
 from app.admin.kundli_page import router as admin_kundli_router
@@ -54,16 +55,25 @@ app.include_router(admin_guruji_router)
 # AGPL-3.0 requires offering the source code to everyone who uses the service.
 SOURCE_CODE_URL = "https://github.com/Phantomwork2031/Gurujiapp"
 
-AI_DISCLOSURE = (
-    "AI Guruji ek AI (artificial intelligence) astrologer hai, insaan nahi. "
-    "Readings sirf guidance aur entertainment ke liye hain."
-)
+HOME_PAGE = """<!doctype html>
+<html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>गुरुजी</title>
+<style>
+ body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; background: #efeae2; font-family: system-ui, "Noto Sans Devanagari", sans-serif; }
+ .av { width: 96px; height: 96px; border-radius: 50%; background: #f4b400; display: grid; place-items: center; font-size: 48px; }
+ h1 { color: #075e54; margin: 16px 0 4px; } p { color: #444; font-size: 18px; margin: 0; }
+ footer { position: fixed; bottom: 8px; font-size: 11px; } footer a { color: #999; }
+</style></head><body>
+<div class="av">🙏</div><h1>गुरुजी</h1><p>जल्द ही आपसे बात करेंगे</p>
+<footer><a href="__SOURCE__">source code</a></footer>
+</body></html>"""
 
 
-@app.get("/")
-def root() -> dict:
-    return {"name": "AI Guruji", "status": "ok", "disclosure": AI_DISCLOSURE,
-            "source_code": SOURCE_CODE_URL}
+@app.get("/", response_class=HTMLResponse)
+def root() -> str:
+    return HOME_PAGE.replace("__SOURCE__", SOURCE_CODE_URL)
 
 
 @app.get("/health")

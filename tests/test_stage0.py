@@ -3,7 +3,7 @@ Stage 0 tests. Run with:  pytest -q
 
 These need no internet and no keys. They prove:
   1. the app starts and /health answers
-  2. the AI disclosure is present from day one
+  2. the home page loads and links to the source code (AGPL)
   3. config treats blank values as "not set" and keeps secrets masked
 """
 
@@ -21,9 +21,11 @@ def test_health_ok():
     assert r.json() == {"status": "ok"}
 
 
-def test_root_discloses_ai():
-    body = client.get("/").json()
-    assert "AI" in body["disclosure"]
+def test_home_page_is_plain_and_links_source():
+    r = client.get("/")
+    assert r.status_code == 200 and "गुरुजी" in r.text
+    assert "github.com/Phantomwork2031/Gurujiapp" in r.text
+    assert "entertainment" not in r.text and "मनोरंजन" not in r.text
 
 
 def test_blank_env_values_become_none(monkeypatch):
