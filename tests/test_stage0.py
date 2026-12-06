@@ -58,3 +58,26 @@ def test_database_password_is_filled_in(monkeypatch):
     monkeypatch.setenv("DATABASE_PASSWORD", "p@ss/w#rd")
     s = Settings(_env_file=None)
     assert s.database_dsn() == "postgresql://postgres.abc:p%40ss%2Fw%23rd@aws-0-us-west-1.pooler.supabase.com:5432/postgres"
+
+
+def test_database_password_overrides_embedded_one(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres.abc:oldpass@aws-0-us-west-2.pooler.supabase.com:5432/postgres")
+    monkeypatch.setenv("DATABASE_PASSWORD", " newpass ")
+    s = Settings(_env_file=None)
+    assert s.database_dsn() == "postgresql://postgres.abc:newpass@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
+
+
+def test_project_ref_added_to_plain_postgres_user(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:[YOUR-PASSWORD]@aws-0-us-west-2.pooler.supabase.com:5432/postgres")
+    monkeypatch.setenv("DATABASE_PASSWORD", "pw")
+    monkeypatch.setenv("SUPABASE_PROJECT_REF", "ntlxdxqnttcndcnuxxsh")
+    s = Settings(_env_file=None)
+    assert s.database_dsn().startswith("postgresql://postgres.ntlxdxqnttcndcnuxxsh:pw@aws-0-us-west-2")
+    assert s.database_summary()["user"] == "postgres.ntlxdxqnttcndcnuxxsh"
+
+
+def test_missing_password_is_visible(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres.abc:[YOUR-PASSWORD]@h.pooler.supabase.com:5432/postgres")
+    monkeypatch.delenv("DATABASE_PASSWORD", raising=False)
+    s = Settings(_env_file=None)
+    assert s.database_summary()["password_set"] is False

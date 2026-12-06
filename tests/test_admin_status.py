@@ -69,3 +69,18 @@ def test_status_explains_bad_password(monkeypatch):
         raise psycopg.OperationalError('FATAL: password authentication failed for user "postgres"')
     monkeypatch.setattr(psycopg, "connect", boom)
     assert "पासवर्ड ग़लत" in client.get("/admin/status", auth=auth).text
+
+
+def test_status_hints_missing_project_ref(monkeypatch):
+    client, auth = _client(monkeypatch, DATABASE_URL="postgresql://postgres:[YOUR-PASSWORD]@aws-0-us-west-2.pooler.supabase.com:5432/postgres",
+                           DATABASE_PASSWORD="pw")
+    monkeypatch.delenv("SUPABASE_PROJECT_REF", raising=False)
+    from app.config import get_settings
+    get_settings.cache_clear()
+    import psycopg
+
+    def boom(dsn, connect_timeout=10):
+        raise psycopg.OperationalError('FATAL: password authentication failed for user "postgres"')
+    monkeypatch.setattr(psycopg, "connect", boom)
+    page = client.get("/admin/status", auth=auth).text
+    assert "SUPABASE_PROJECT_REF" in page and "user: postgres ·" in page

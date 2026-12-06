@@ -70,7 +70,7 @@ def check_database(s: Settings) -> None:
     url = s.database_dsn()
     if not url:
         return report("database", SKIP, "DATABASE_URL not set")
-    if "[YOUR-PASSWORD]" in url:
+    if not s.database_summary().get("password_set"):
         return report("database", FAIL, "DATABASE_URL still has [YOUR-PASSWORD]: add DATABASE_PASSWORD")
     try:
         import psycopg

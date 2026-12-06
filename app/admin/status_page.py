@@ -25,7 +25,7 @@ def check_database() -> tuple[bool, str]:
     dsn = s.database_dsn()
     if not dsn:
         return False, "DATABASE_URL Render में नहीं डाला गया।"
-    if "[YOUR-PASSWORD]" in dsn:
+    if not s.database_summary().get("password_set"):
         return False, "DATABASE_PASSWORD Render में नहीं डाला गया।"
     if "@db." in dsn and "pooler" not in dsn:
         return False, "यह 'Direct connection' वाली लाइन है — Supabase में 'Session pooler' वाली लाइन कॉपी करें।"
@@ -38,8 +38,14 @@ def check_database() -> tuple[bool, str]:
     except Exception as exc:  # noqa: BLE001 — show the owner what went wrong
         msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
         low = msg.lower()
-        if "password authentication failed" in low:
-            hint = "पासवर्ड ग़लत है — DATABASE_PASSWORD दोबारा देखें (Supabase → Project Settings → Database → Reset password)।"
+        info = s.database_summary()
+        if ("password authentication failed" in low or "tenant or user not found" in low) \
+                and "pooler.supabase.com" in info.get("host", "") and "." not in info.get("user", ""):
+            hint = ("यूज़रनेम में प्रोजेक्ट ID नहीं है। Render में SUPABASE_PROJECT_REF डालें "
+                    "(आपके Supabase पते https://XXXX.supabase.co का XXXX वाला हिस्सा)।")
+        elif "password authentication failed" in low:
+            hint = ("पासवर्ड ग़लत है। Supabase में नया पासवर्ड बनाएँ और वही Render के DATABASE_PASSWORD में डालें "
+                    "(पुराना हटाकर), फिर Save Changes।")
         elif "tenant or user not found" in low:
             hint = "लाइन अधूरी है — Supabase से 'Session pooler' वाली लाइन पूरी कॉपी करें (postgres.xxxx वाली)।"
         elif "could not translate host name" in low or "name or service not known" in low:
@@ -62,6 +68,11 @@ def status_page() -> str:
     rows = []
     db_ok, db_msg = check_database()
     rows.append(_row(db_ok, "डेटाबेस (Supabase)", db_msg))
+    info = s.database_summary()
+    if info:
+        rows.append(_row(None, "डेटाबेस विवरण",
+                         f"user: {info['user']} · host: {info['host']}:{info['port']} · "
+                         f"password: {'डाला है' if info['password_set'] else 'नहीं डाला'}"))
 
     from app.admin.guruji_page import _conversation
     statuses = {p["name"]: p for p in _conversation.brain.router.status()}

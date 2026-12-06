@@ -86,16 +86,50 @@ class Settings(BaseSettings):
             return None
         return value
 
+    # Supabase project id (the part before .supabase.co in your project URL).
+    # Only needed if the pasted line's username is plain "postgres".
+    supabase_project_ref: str | None = None
+
     def database_dsn(self) -> str | None:
-        """The full database address, with the password filled in safely."""
+        """
+        The full database address, built safely from what was pasted:
+          - DATABASE_PASSWORD always wins over any password inside the line
+          - special characters in the password are encoded
+          - Supabase's pooler needs the username "postgres.<project id>";
+            if the line only says "postgres", we add the project id
+        """
         if self.database_url is None:
             return None
-        url = self.database_url.get_secret_value().strip()
+        from urllib.parse import quote, unquote, urlsplit, urlunsplit
+
+        raw = self.database_url.get_secret_value().strip().strip('"').strip("'")
+        raw = raw.replace("[YOUR-PASSWORD]", "PLACEHOLDER").replace("[YOUR_PASSWORD]", "PLACEHOLDER")
+        parts = urlsplit(raw)
+        if not parts.hostname:
+            return raw
+        user = unquote(parts.username or "postgres")
+        password = unquote(parts.password or "")
         if self.database_password is not None:
-            from urllib.parse import quote
-            pw = quote(self.database_password.get_secret_value().strip(), safe="")
-            url = url.replace("[YOUR-PASSWORD]", pw).replace("[YOUR_PASSWORD]", pw)
-        return url
+            password = self.database_password.get_secret_value().strip()
+        if password == "PLACEHOLDER":
+            password = "[YOUR-PASSWORD]"
+        ref = (self.supabase_project_ref or "").strip()
+        if "pooler.supabase.com" in parts.hostname and "." not in user and ref:
+            user = f"{user}.{ref}"
+        netloc = f"{quote(user, safe='.')}:{quote(password, safe='')}"
+        netloc += f"@{parts.hostname}" + (f":{parts.port}" if parts.port else "")
+        return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+    def database_summary(self) -> dict:
+        """Non-secret facts about the database line, for the status page."""
+        dsn = self.database_dsn()
+        if not dsn:
+            return {}
+        from urllib.parse import unquote, urlsplit
+        parts = urlsplit(dsn)
+        pw = unquote(parts.password or "")
+        return {"user": unquote(parts.username or ""), "host": parts.hostname or "", "port": parts.port,
+                "password_set": bool(pw) and pw != "[YOUR-PASSWORD]"}
 
     @property
     def is_production(self) -> bool:
