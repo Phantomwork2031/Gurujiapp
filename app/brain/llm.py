@@ -60,6 +60,7 @@ class Provider:
     disabled: bool = False
     last_error: str = ""
     model_resting_until: dict[str, float] = field(default_factory=dict)
+    basic_only_models: set[str] = field(default_factory=set)  # models that reject our optional settings
 
     def available(self, now: float) -> bool:
         return not self.disabled and now >= self.resting_until
@@ -75,7 +76,9 @@ def build_free_providers(s: Settings) -> list[Provider]:
         providers.append(Provider(
             "gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
             s.gemini_api_key.get_secret_value(), _split(s.gemini_models),
-            extra_body={"reasoning_effort": "low"},  # keep replies fast
+            # Fastest thinking level, set the way Google's docs describe for its
+            # OpenAI-compatible endpoint. Models that reject it are retried without.
+            extra_body={"extra_body": {"google": {"thinking_config": {"thinking_level": "minimal"}}}},
         ))
     if s.groq_api_key:
         providers.append(Provider(
@@ -156,17 +159,21 @@ class LLMRouter:
     def _try(self, p: Provider, model: str, messages: list[dict],
              max_tokens: int, temperature: float, json_mode: bool = False) -> LLMResult | None:
         basic = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
-        body = {**basic, **p.extra_body}
-        if json_mode:
+        body = dict(basic) if model in p.basic_only_models else {**basic, **p.extra_body}
+        if json_mode and model not in p.basic_only_models:
             body["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {p.api_key}", **p.extra_headers}
         started = time.monotonic()
         try:
             r = self.client.post(f"{p.base_url}/chat/completions", json=body, headers=headers)
             if (r.status_code == 400 and body != basic and not _location_blocked(r)
-                    and any(w in r.text.lower() for w in ("reasoning", "response_format", "json", "unknown", "unsupported", "invalid"))):
-                # Some models don't accept our optional settings: retry once with the basics only.
+                    and any(w in r.text.lower() for w in ("reasoning", "thinking", "extra_body", "response_format",
+                                                          "json", "unknown", "unsupported", "invalid"))):
+                # Some models don't accept our optional settings: retry with the basics only,
+                # and remember that, so later messages don't waste a request.
                 r = self.client.post(f"{p.base_url}/chat/completions", json=basic, headers=headers)
+                if r.status_code == 200:
+                    p.basic_only_models.add(model)
         except httpx.TimeoutException:
             log.warning("%s/%s timed out", p.name, model)
             p.last_error = f"{model}: timed out"

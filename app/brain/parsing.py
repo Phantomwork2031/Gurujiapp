@@ -286,9 +286,18 @@ def looks_like_question(text: str) -> bool:
         r"कब|क्या|कैसा|कैसी|कैसे|क्यों|कितना|होगा|होगी|बताइए|बताओ|बताएं", t))
 
 
+_NOT_NAMES = {
+    "haan", "han", "ha", "haa", "hanji", "haanji", "hnji", "ji", "jee", "ok", "okay", "k", "theek", "thik", "thik hai",
+    "theek hai", "accha", "achha", "acha", "achcha", "hello", "hi", "hey", "yes", "no", "nahi", "nahin", "hmm", "hm",
+    "kya", "bataiye", "batao", "bolo", "boliye", "sir", "madam", "guruji", "guru", "pandit", "pandit ji", "sun",
+    "suno", "haan ji", "han ji", "ji haan", "ji han", "thanks", "thank you", "dhanyavaad", "shukriya", "test",
+    "हाँ", "हां", "जी", "हाँ जी", "जी हाँ", "ठीक", "ठीक है", "अच्छा", "हेलो", "नहीं", "क्या", "बताइए", "गुरुजी", "धन्यवाद",
+}
+
+
 def extract_name(text: str) -> str | None:
     t = normalise(text).strip(" .!?,🙏")
-    if not t or is_greeting(t):
+    if not t or is_greeting(t) or yes_no(t) is not None or t.lower() in _NOT_NAMES:
         return None
     candidate = t
     for rx in _NAME_PATTERNS:
@@ -297,6 +306,8 @@ def extract_name(text: str) -> str | None:
             candidate = m.group(1).strip(" .!?,🙏")
             break
     candidate = re.sub(r"\s*(ji|जी)$", "", candidate, flags=re.IGNORECASE).strip()
+    if candidate.lower() in _NOT_NAMES:
+        return None
     words = candidate.split()
     if not words or len(words) > 3 or len(candidate) > 30 or re.search(r"\d|[?@#/]", candidate):
         return None

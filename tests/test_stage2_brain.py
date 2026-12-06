@@ -312,3 +312,20 @@ def test_json_mode_retries_without_response_format():
     router = LLMRouter([p], client=httpx.Client(transport=httpx.MockTransport(handler)))
     assert router.chat([{"role": "user", "content": "x"}], json_mode=True).text == '{"reply": "hi"}'
     assert seen == [True, False]
+
+
+def test_model_rejecting_extras_is_remembered():
+    import json
+    seen = []
+
+    def handler(req):
+        b = json.loads(req.content)
+        seen.append("extra_body" in b)
+        return httpx.Response(400, text="Unknown field extra_body") if "extra_body" in b else ok("hi")
+
+    p = Provider("gemini", "https://gem.test/v1", "k", ["m"],
+                 extra_body={"extra_body": {"google": {"thinking_config": {"thinking_level": "minimal"}}}})
+    router = LLMRouter([p], client=httpx.Client(transport=httpx.MockTransport(handler)))
+    router.chat([{"role": "user", "content": "1"}])
+    router.chat([{"role": "user", "content": "2"}])
+    assert seen == [True, False, False]   # second message goes straight to the basic request

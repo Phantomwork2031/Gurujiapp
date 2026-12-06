@@ -343,3 +343,14 @@ def test_backup_place_step_uses_cleanup():
     t = c.handle({"step": "place", "history": [], "name": "Raj", "dob": "2000-01-01", "time_unknown": True},
                  "varanasi zila pata nahi")
     assert seen[0] == "varanasi" and t.state["step"] == "confirm"
+
+
+@pytest.mark.parametrize("text", ["hanji", "haan ji", "ok", "theek hai", "हाँ जी", "accha", "hello", "Guruji"])
+def test_filler_words_are_not_names(text):
+    assert P.extract_name(text) is None
+
+
+def test_backup_mode_is_flagged_with_reason():
+    c, _ = convo(smart=True)
+    t = c.handle(new_state(), "Ramesh")
+    assert "intake:backup" in t.flags and "GEMINI_API_KEY" in t.detail

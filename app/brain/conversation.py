@@ -158,16 +158,22 @@ class Conversation:
         if step == "confirm":                         # only reached in backup mode
             return self._step_confirm(state, text, deva)
 
+        backup_reason = None
         if self.smart_intake:
             turn = self._smart_intake(state, text, deva)
-            if turn is not None:
+            if isinstance(turn, Turn):
                 return turn
+            backup_reason = turn
 
         # Backup mode: rule-based questions.
         step = self._backup_step(state)
         state["step"] = step
         handler = getattr(self, f"_step_{step}", self._step_name)
-        return handler(state, text, deva)
+        turn = handler(state, text, deva)
+        if backup_reason:
+            turn.flags.append("intake:backup")
+            turn.detail = turn.detail or backup_reason
+        return turn
 
     # ------------------------------------------------------------ steps
     def _step_name(self, state, text, deva) -> Turn:
@@ -330,20 +336,21 @@ class Conversation:
                     and state.get("lat") is not None)
 
     # ------------------------------------------------------------ smart intake
-    def _smart_intake(self, state: dict, text: str, deva: bool) -> Turn | None:
-        """Natural AI conversation + code-checked details. None = use backup mode."""
+    def _smart_intake(self, state: dict, text: str, deva: bool) -> Turn | str:
+        """Natural AI conversation + code-checked details. Returns a reason string to use backup mode."""
         log_ = state.setdefault("intake_log", [])
         prompt = INTAKE_PROMPT.format(known=self._known(state, deva), missing=self._missing(state),
                                       today=self.today().isoformat())
         messages = [{"role": "system", "content": prompt}, *log_[-10:], {"role": "user", "content": text}]
         try:
             result = self.brain.router.chat(messages, json_mode=True, max_tokens=300, temperature=0.5)
-        except AllProvidersBusy:
-            return None
+        except AllProvidersBusy as exc:
+            explain = getattr(self.brain.router, "explain_busy", None)
+            return explain() if explain else str(exc)
         data = _parse_json(result.text)
         if data is None:
             log.warning("Intake reply was not valid JSON; using backup mode for this message")
-            return None
+            return f"{result.provider}/{result.model} reply was not valid JSON"
 
         user_texts = [m["content"] for m in log_ if m["role"] == "user"][-3:] + [text]
         flags: list[str] = []
