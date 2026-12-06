@@ -12,3 +12,5 @@ timezonefinder==9.*
 tzdata                 # time-zone history, so results don't depend on the server
 # Stage 3 — database
 psycopg-pool>=3.2,<4
+# Stage 4 — payments
+segno>=1.6,<2          # QR codes (BSD licence)

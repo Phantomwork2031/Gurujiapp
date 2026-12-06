@@ -23,7 +23,7 @@ def store(request):
         pytest.skip("TEST_DATABASE_URL not set")
     import psycopg
     with psycopg.connect(PG_URL, autocommit=True) as c:
-        c.execute("drop table if exists messages, alerts, geocode_cache, users cascade")
+        c.execute("drop table if exists payments, messages, alerts, geocode_cache, users cascade")
     s = PgStore(PG_URL, max_size=2)
     s.init()
     s.init()          # running the schema twice must be harmless
@@ -93,3 +93,26 @@ def test_member_active():
     assert not member_active({"member_until": None})
     assert member_active({"member_until": now() + timedelta(days=1)})
     assert not member_active({"member_until": now() - timedelta(days=1)})
+
+
+def test_payments(store):
+    u = store.create_user(hash_token("p"))
+    store.update_user(u["id"], name="Raj")
+    pay = store.create_payment(u["id"], 29937)
+    assert pay["status"] == "pending" and store.open_payment(u["id"])["id"] == pay["id"]
+    assert 29937 in store.open_amounts_since(now() - timedelta(days=1))
+    store.update_payment(pay["id"], status="claimed", claimed_at=now(), utr="123456789012")
+    rows = store.payments(("claimed",))
+    assert rows[0]["name"] == "Raj" and rows[0]["utr"] == "123456789012"
+    store.update_payment(pay["id"], status="approved", decided_at=now())
+    assert store.open_payment(u["id"]) is None and store.payments(("claimed",)) == []
+    assert store.payments(user_id=u["id"])[0]["status"] == "approved"
+    with pytest.raises(ValueError):
+        store.update_payment(pay["id"], amount_paise=1)
+
+
+def test_message_kind_and_data(store):
+    u = store.create_user(hash_token("k"))
+    m = store.add_message(u["id"], "guruji", "pay", kind="pay", data={"payment_id": 7, "amount": "299.37"})
+    got = store.messages(u["id"])[0]
+    assert got["kind"] == "pay" and got["data"]["amount"] == "299.37" and m["id"] == got["id"]

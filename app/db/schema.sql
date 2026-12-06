@@ -55,3 +55,22 @@ create table if not exists geocode_cache (
     tz            text not null,
     created_at    timestamptz not null default now()
 );
+
+-- Stage 4: special messages (e.g. the payment card) carry a kind and extra data.
+alter table messages add column if not exists kind text not null default 'text';
+alter table messages add column if not exists data jsonb not null default '{}'::jsonb;
+
+-- Stage 4: UPI payments, confirmed by the owner by hand.
+create table if not exists payments (
+    id           bigserial primary key,
+    user_id      bigint not null references users(id) on delete cascade,
+    amount_paise integer not null,              -- e.g. 29937 = ₹299.37 (unique paise identify the payer)
+    days         integer not null default 30,
+    status       text not null default 'pending', -- pending | claimed | approved | rejected
+    utr          text,                            -- 12-digit UPI reference, if the person sent it
+    created_at   timestamptz not null default now(),
+    claimed_at   timestamptz,
+    decided_at   timestamptz
+);
+create index if not exists payments_status_idx on payments (status, id);
+create index if not exists payments_user_idx on payments (user_id, id);

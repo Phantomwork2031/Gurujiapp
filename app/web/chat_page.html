@@ -65,7 +65,7 @@
     padding: 7px 12px; border-radius: 8px; margin: 4px 16px 8px; line-height: 1.4; max-width: 340px;
   }
   .msg {
-    position: relative; max-width: 84%; padding: 7px 10px 6px; border-radius: 10px; font-size: 17.5px;
+    position: relative; flex: none; max-width: 84%; padding: 7px 10px 6px; border-radius: 10px; font-size: 17.5px;
     line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; box-shadow: 0 1px .5px rgba(11,20,26,.13);
     animation: pop .16s ease-out;
   }
@@ -86,6 +86,32 @@
   .typing i { width: 8px; height: 8px; border-radius: 50%; background: #9aa5ab; animation: blink 1.2s infinite; }
   .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+
+  /* ---------- payment card ---------- */
+  .pay { flex: none; align-self: flex-start; background: #fff; border-radius: 12px; border-top-left-radius: 0; width: min(330px, 88%);
+         box-shadow: 0 1px .5px rgba(11,20,26,.13); overflow: hidden; animation: pop .16s ease-out; }
+  .pay .top { background: linear-gradient(135deg, #fff7e6, #ffe8b3); padding: 14px 16px 10px; }
+  .pay .plan { font-size: 15px; color: #8a5a00; font-weight: 600; }
+  .pay .amt { font-size: 34px; font-weight: 800; color: #111b21; letter-spacing: .5px; margin-top: 2px; }
+  .pay .amt small { font-size: 15px; font-weight: 600; color: #667781; margin-left: 4px; }
+  .pay .body { padding: 10px 16px 14px; display: grid; gap: 10px; font-size: 15.5px; line-height: 1.45; }
+  .pay .upi-btn { display: block; text-align: center; background: var(--green); color: #fff; text-decoration: none;
+                  padding: 14px; border-radius: 12px; font-size: 18px; font-weight: 700; }
+  .pay .upi-btn:active { transform: scale(.98); }
+  .pay .alt { color: #54656f; font-size: 14.5px; }
+  .pay .id { display: flex; align-items: center; gap: 8px; background: #f0f2f5; border-radius: 10px; padding: 8px 10px; }
+  .pay .id code { flex: 1; font-size: 15.5px; font-family: inherit; word-break: break-all; color: #111b21; }
+  .pay .copy { border: 0; background: #fff; color: var(--green-dark); font-weight: 700; padding: 8px 10px; border-radius: 8px;
+               font-family: inherit; font-size: 14px; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
+  .pay .qr { display: none; justify-self: center; width: 190px; height: 190px; }
+  @media (pointer: fine) { .pay .qr { display: block; } }
+  .pay .done-btn { width: 100%; border: 2px solid var(--green); background: #fff; color: var(--green-dark); padding: 12px; border-radius: 12px;
+                   font-size: 17px; font-weight: 700; font-family: inherit; }
+  .pay .done-btn:active { background: #e7f8f2; }
+  .pay .state { text-align: center; padding: 10px; border-radius: 10px; font-weight: 600; }
+  .pay .state.claimed { background: #fff5c4; color: #8a5a00; }
+  .pay .state.approved { background: #d9fdd3; color: #0b6b3a; }
+  .pay .state.rejected { background: #ffe1e1; color: #b71c1c; }
 
   /* ---------- quick replies ---------- */
   #chips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 10px 2px; flex: none; scrollbar-width: none; }
@@ -180,7 +206,74 @@
   }
   const hhmm = iso => new Date(iso).toLocaleTimeString('hi-IN', { hour: 'numeric', minute: '2-digit' });
 
+  const PAY_TEXT = {
+    hi: { plan: '⭐ {d} दिन की सदस्यता', btn: 'UPI से भरें', alt: 'बटन न चले तो GPay / PhonePe / Paytm खोलकर इस UPI ID पर ठीक ₹{a} भेजें:',
+          copy: 'कॉपी', copied: 'कॉपी हो गया ✓', done: '✅ मैंने भेज दिया', claimed: '⏳ भुगतान की जाँच हो रही है…',
+          approved: '✅ सदस्यता चालू है', rejected: '❌ भुगतान नहीं मिला' },
+    en: { plan: '⭐ {d} din ki sadasyata', btn: 'UPI se bharein', alt: 'Button na chale to GPay / PhonePe / Paytm kholkar is UPI ID par theek ₹{a} bhejein:',
+          copy: 'Copy', copied: 'Copy ho gaya ✓', done: '✅ Maine bhej diya', claimed: '⏳ Bhugtaan ki jaanch ho rahi hai…',
+          approved: '✅ Sadasyata chalu hai', rejected: '❌ Bhugtaan nahi mila' },
+  };
+
+  function payCard(m) {
+    const d = m.data || {}, T = PAY_TEXT[d.deva === false ? 'en' : 'hi'];
+    const card = document.createElement('div'); card.className = 'pay'; card.dataset.id = m.id;
+    card.innerHTML = `
+      <div class="top"><div class="plan"></div><div class="amt"></div></div>
+      <div class="body">
+        <a class="upi-btn" rel="noopener"></a>
+        <img class="qr" alt="UPI QR">
+        <div class="alt"></div>
+        <div class="id"><code></code><button class="copy" type="button"></button></div>
+        <div class="action"></div>
+      </div>`;
+    card.querySelector('.plan').textContent = T.plan.replace('{d}', d.days || 30);
+    card.querySelector('.amt').innerHTML = '₹' + d.amount;
+    const btn = card.querySelector('.upi-btn'); btn.href = d.link; btn.textContent = T.btn;
+    const qr = card.querySelector('.qr'); qr.src = '/api/pay/qr/' + d.payment_id + '.svg'; qr.onerror = () => qr.remove();
+    card.querySelector('.alt').textContent = T.alt.replace('{a}', d.amount);
+    card.querySelector('code').textContent = d.upi_id;
+    const copy = card.querySelector('.copy'); copy.textContent = T.copy;
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(d.upi_id); }
+      catch (e) { const r = document.createRange(); r.selectNode(card.querySelector('code')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
+      copy.textContent = T.copied; setTimeout(() => copy.textContent = T.copy, 2000);
+    };
+    setPayState(card, d.status || 'pending', T, d.payment_id);
+    lastSender = 'guruji';
+    chat.insertBefore(card, typing);
+    return card;
+  }
+
+  function setPayState(card, status, T, pid) {
+    const box = card.querySelector('.action'); box.innerHTML = '';
+    const hideButtons = status !== 'pending';
+    card.querySelector('.upi-btn').style.display = hideButtons ? 'none' : '';
+    card.querySelector('.alt').style.display = hideButtons ? 'none' : '';
+    card.querySelector('.id').style.display = hideButtons ? 'none' : '';
+    const qr = card.querySelector('.qr'); if (qr) qr.style.visibility = hideButtons ? 'hidden' : '';
+    if (status === 'pending') {
+      const b = document.createElement('button'); b.className = 'done-btn'; b.type = 'button'; b.textContent = T.done;
+      b.onclick = () => claim(pid, card, T); box.appendChild(b);
+    } else {
+      const s = document.createElement('div'); s.className = 'state ' + status; s.textContent = T[status] || status;
+      box.appendChild(s);
+    }
+  }
+
+  async function claim(pid, card, T) {
+    if (busy) return;
+    busy = true;
+    try {
+      const d = await api('/api/pay/claim', { method: 'POST', body: JSON.stringify({ payment_id: pid }) });
+      setPayState(card, 'claimed', T, pid);
+      render(d.messages); chips(d.chips); waiting = d.waiting;
+    } catch (e) { toast('नेटवर्क की दिक्कत — दोबारा दबाएँ 🙏'); }
+    finally { busy = false; schedulePoll(); }
+  }
+
   function bubble(m) {
+    if (m.kind === 'pay') return payCard(m);
     const mine = m.from === 'me';
     const d = document.createElement('div');
     d.className = 'msg ' + (mine ? 'me' : 'gj') + (lastSender !== m.from ? ' tail' : '');
@@ -206,6 +299,7 @@
         if (tick && !m.pending) { tick.className = 'tick'; tick.textContent = '✓✓'; }
         return;
       }
+      if (m.id && chat.querySelector(`.pay[data-id="${m.id}"]`)) return;
       bubble(m);
       if (m.id > lastId) lastId = m.id;
     });
@@ -284,9 +378,10 @@
 
   function rebuildTails() {
     let prev = null;
-    chat.querySelectorAll('.msg').forEach(el => {
+    chat.querySelectorAll('.msg, .pay').forEach(el => {
       const who = el.classList.contains('me') ? 'me' : 'guruji';
-      el.classList.toggle('tail', who !== prev); prev = who;
+      if (el.classList.contains('msg')) el.classList.toggle('tail', who !== prev);
+      prev = who;
     });
     lastSender = prev;
   }
@@ -300,12 +395,26 @@
     if (document.visibilityState !== 'visible' || !token || busy) return schedulePoll();
     try {
       const d = await api('/api/poll?after=' + lastId);
-      if (d.messages.length) { render(d.messages); chips(d.chips); }
+      if (d.messages.length) {
+        render(d.messages); chips(d.chips);
+        // membership approved/rejected: update the payment cards already on screen
+        if (d.messages.some(m => /सदस्यता शुरू|sadasyata shuru|भुगतान अभी नहीं मिला|bhugtaan abhi nahi mila/.test(m.text))) refreshCards();
+      }
       waiting = d.waiting;
     } catch (e) {}
     schedulePoll();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(); });
+
+  async function refreshCards() {
+    try {
+      const d = await api('/api/open', { method: 'POST', body: '{}' });
+      d.messages.filter(m => m.kind === 'pay').forEach(m => {
+        const card = chat.querySelector(`.pay[data-id="${m.id}"]`);
+        if (card) setPayState(card, m.data.status, PAY_TEXT[m.data.deva === false ? 'en' : 'hi'], m.data.payment_id);
+      });
+    } catch (e) {}
+  }
 
   // ---------- input box: grows with text; mic when empty (if the browser can listen)
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;

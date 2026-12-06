@@ -62,6 +62,8 @@ class MemoryStore:
         self._ids = itertools.count(1)
         self._mids = itertools.count(1)
         self._aids = itertools.count(1)
+        self._pids = itertools.count(1)
+        self.pays: list[dict] = []
         self.locks = _UserLocks()
         self._lock = threading.Lock()
 
@@ -103,6 +105,7 @@ class MemoryStore:
         self.users.pop(user_id, None)
         self.msgs = [m for m in self.msgs if m["user_id"] != user_id]
         self.alert_rows = [a for a in self.alert_rows if a["user_id"] != user_id]
+        self.pays = [p for p in self.pays if p["user_id"] != user_id]
 
     def list_users(self, limit: int = 100) -> list[dict]:
         out = []
@@ -119,10 +122,11 @@ class MemoryStore:
 
     # ---- messages
     def add_message(self, user_id: int, role: str, text: str, *, status: str = "ok", flags=None,
-                    provider=None, model=None, tokens: int = 0, seconds: float = 0.0) -> dict:
+                    provider=None, model=None, tokens: int = 0, seconds: float = 0.0,
+                    kind: str = "text", data: dict | None = None) -> dict:
         m = {"id": next(self._mids), "user_id": user_id, "role": role, "text": text, "created_at": now(),
              "status": status, "flags": list(flags or []), "provider": provider, "model": model,
-             "tokens": tokens, "seconds": seconds}
+             "tokens": tokens, "seconds": seconds, "kind": kind, "data": dict(data or {})}
         self.msgs.append(m)
         return dict(m)
 
@@ -147,10 +151,45 @@ class MemoryStore:
         return [dict(a) for a in reversed(self.alert_rows)
                 if (user_id is None or a["user_id"] == user_id) and (not open_only or not a["resolved"])]
 
-    def resolve_alerts(self, user_id: int) -> None:
+    def resolve_alerts(self, user_id: int, kind: str | None = None) -> None:
         for a in self.alert_rows:
-            if a["user_id"] == user_id:
+            if a["user_id"] == user_id and (kind is None or a["kind"] == kind):
                 a["resolved"] = True
+
+    # ---- payments
+    def create_payment(self, user_id: int, amount_paise: int, days: int = 30) -> dict:
+        p = {"id": next(self._pids), "user_id": user_id, "amount_paise": amount_paise, "days": days,
+             "status": "pending", "utr": None, "created_at": now(), "claimed_at": None, "decided_at": None}
+        self.pays.append(p)
+        return dict(p)
+
+    def payment(self, payment_id: int) -> dict | None:
+        p = next((p for p in self.pays if p["id"] == payment_id), None)
+        return dict(p) if p else None
+
+    def open_payment(self, user_id: int) -> dict | None:
+        p = next((p for p in reversed(self.pays) if p["user_id"] == user_id and p["status"] in ("pending", "claimed")), None)
+        return dict(p) if p else None
+
+    def update_payment(self, payment_id: int, **fields) -> None:
+        bad = set(fields) - {"status", "utr", "claimed_at", "decided_at"}
+        if bad:
+            raise ValueError(f"unknown payment fields: {bad}")
+        for p in self.pays:
+            if p["id"] == payment_id:
+                p.update(fields)
+
+    def payments(self, statuses: tuple[str, ...] | None = None, user_id: int | None = None, limit: int = 200) -> list[dict]:
+        rows = [p for p in reversed(self.pays)
+                if (statuses is None or p["status"] in statuses) and (user_id is None or p["user_id"] == user_id)]
+        out = []
+        for p in rows[:limit]:
+            u = self.users.get(p["user_id"], {})
+            out.append({**p, "name": u.get("name")})
+        return out
+
+    def open_amounts_since(self, since: datetime) -> set[int]:
+        return {p["amount_paise"] for p in self.pays if p["status"] in ("pending", "claimed") and p["created_at"] >= since}
 
     # ---- places
     def geocode_get(self, query: str) -> dict | None:
@@ -243,12 +282,14 @@ class PgStore:
 
     # ---- messages
     def add_message(self, user_id: int, role: str, text: str, *, status: str = "ok", flags=None,
-                    provider=None, model=None, tokens: int = 0, seconds: float = 0.0) -> dict:
+                    provider=None, model=None, tokens: int = 0, seconds: float = 0.0,
+                    kind: str = "text", data: dict | None = None) -> dict:
         from psycopg.types.json import Jsonb
         return self._one("""
-            insert into messages (user_id, role, text, status, flags, provider, model, tokens, seconds)
-            values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning *""",
-            (user_id, role, text, status, Jsonb(list(flags or [])), provider, model, tokens, seconds))
+            insert into messages (user_id, role, text, status, flags, provider, model, tokens, seconds, kind, data)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *""",
+            (user_id, role, text, status, Jsonb(list(flags or [])), provider, model, tokens, seconds,
+             kind, Jsonb(dict(data or {}))))
 
     def messages(self, user_id: int, after_id: int = 0, limit: int = 300) -> list[dict]:
         rows = self._all("""select * from (select * from messages where user_id = %s and id > %s
@@ -278,8 +319,47 @@ class PgStore:
         sql = "select * from alerts" + (" where " + " and ".join(where) if where else "") + " order by id desc limit 200"
         return self._all(sql, tuple(params))
 
-    def resolve_alerts(self, user_id: int) -> None:
-        self._run("update alerts set resolved = true where user_id = %s", (user_id,))
+    def resolve_alerts(self, user_id: int, kind: str | None = None) -> None:
+        if kind is None:
+            self._run("update alerts set resolved = true where user_id = %s", (user_id,))
+        else:
+            self._run("update alerts set resolved = true where user_id = %s and kind = %s", (user_id, kind))
+
+    # ---- payments
+    def create_payment(self, user_id: int, amount_paise: int, days: int = 30) -> dict:
+        return self._one("insert into payments (user_id, amount_paise, days) values (%s, %s, %s) returning *",
+                         (user_id, amount_paise, days))
+
+    def payment(self, payment_id: int) -> dict | None:
+        return self._one("select * from payments where id = %s", (payment_id,))
+
+    def open_payment(self, user_id: int) -> dict | None:
+        return self._one("""select * from payments where user_id = %s and status in ('pending', 'claimed')
+                            order by id desc limit 1""", (user_id,))
+
+    def update_payment(self, payment_id: int, **fields) -> None:
+        bad = set(fields) - {"status", "utr", "claimed_at", "decided_at"}
+        if bad or not fields:
+            raise ValueError(f"unknown payment fields: {bad}")
+        cols = ", ".join(f"{k} = %s" for k in fields)
+        self._run(f"update payments set {cols} where id = %s", (*fields.values(), payment_id))
+
+    def payments(self, statuses: tuple[str, ...] | None = None, user_id: int | None = None, limit: int = 200) -> list[dict]:
+        where, params = [], []
+        if statuses:
+            where.append("p.status = any(%s)")
+            params.append(list(statuses))
+        if user_id is not None:
+            where.append("p.user_id = %s")
+            params.append(user_id)
+        sql = ("select p.*, u.name from payments p join users u on u.id = p.user_id"
+               + (" where " + " and ".join(where) if where else "") + " order by p.id desc limit %s")
+        return self._all(sql, (*params, limit))
+
+    def open_amounts_since(self, since: datetime) -> set[int]:
+        rows = self._all("""select amount_paise from payments
+                            where status in ('pending', 'claimed') and created_at >= %s""", (since,))
+        return {r["amount_paise"] for r in rows}
 
     # ---- places
     def geocode_get(self, query: str) -> dict | None:

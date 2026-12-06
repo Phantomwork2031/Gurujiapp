@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from app.admin.chats_page import router as admin_chats_router
 from app.admin.guruji_page import router as admin_guruji_router
 from app.admin.kundli_page import router as admin_kundli_router
+from app.admin.payments_page import router as admin_payments_router
 from app.admin.status_page import router as admin_status_router
 from app.config import get_settings
 from app.db.store import MemoryStore, make_store
@@ -59,7 +60,8 @@ async def lifespan(app: FastAPI):
         log.exception("DATABASE NOT REACHABLE — running with temporary memory storage")
         store = MemoryStore()
     app.state.chat = ChatService(store, free_questions=settings.free_questions,
-                                 price=settings.membership_price)
+                                 price=settings.membership_price, upi_id=settings.upi_id,
+                                 payee=settings.upi_payee_name)
     worker = asyncio.create_task(_retry_worker(app))
     yield
     worker.cancel()
@@ -70,7 +72,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AI Guruji",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
     # Hide the auto-generated API docs in production; keep them while developing.
     docs_url=None if settings.is_production else "/docs",
@@ -79,6 +81,7 @@ app = FastAPI(
 
 app.include_router(chat_router)
 app.include_router(admin_chats_router)
+app.include_router(admin_payments_router)
 app.include_router(admin_kundli_router)
 app.include_router(admin_guruji_router)
 app.include_router(admin_status_router)

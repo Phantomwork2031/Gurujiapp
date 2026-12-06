@@ -11,8 +11,10 @@ Rules applied here (in this order):
   3. Crisis words: caring reply + helpline, chat paused, owner alerted.
   4. "Mera data delete karo": confirm, then delete everything about them.
   5. Too many messages in an hour: polite "thoda rukiye" (protects free AI limits).
-  6. Free question used up and not a member: membership message (never for
-     under-18s — they get a kind goodbye instead). Payment arrives in Stage 4.
+  6. Free question used up and not a member: UPI pay card (never for
+     under-18s — they get a kind goodbye instead). The person taps
+     "maine bhej diya", the owner approves on /admin/payments, membership
+     starts, and the question they were stuck on is answered automatically.
   7. Otherwise: the conversation (intake or astrology answer).
   8. AI busy: message is kept and answered automatically within a minute or two.
 """
@@ -30,6 +32,7 @@ from app.brain.parsing import yes_no
 from app.brain.prompt import WELCOME_HI
 from app.db.store import hash_token, hour_ago, member_active, now
 from app.kundli.geo import Place, PlaceNotFound, geocode
+from app.payments import upi
 
 log = logging.getLogger("guruji.chat")
 
@@ -40,10 +43,30 @@ DELETE_RX = re.compile(
     r".{0,25}(delete|hata|mita|remove|हटा|मिटा|डिलीट)", re.IGNORECASE)
 
 TEXT = {
-    "paywall": ("आपका मुफ़्त सवाल पूरा हुआ 🙏\nआगे बात जारी रखने के लिए ₹{price} में 30 दिन की सदस्यता लेनी होगी। "
-                "भुगतान का आसान तरीका जल्द ही यहीं आ रहा है।",
-                "Aapka muft sawaal poora hua 🙏\nAage baat jaari rakhne ke liye ₹{price} mein 30 din ki sadasyata "
-                "leni hogi. Bhugtaan ka aasaan tareeka jald hi yahin aa raha hai."),
+    "paywall_soon": ("आपका मुफ़्त सवाल पूरा हुआ 🙏\nआगे बात जारी रखने के लिए ₹{price} में 30 दिन की सदस्यता लेनी होगी। "
+                     "भुगतान का आसान तरीका जल्द ही यहीं आ रहा है।",
+                     "Aapka muft sawaal poora hua 🙏\nAage baat jaari rakhne ke liye ₹{price} mein 30 din ki sadasyata "
+                     "leni hogi. Bhugtaan ka aasaan tareeka jald hi yahin aa raha hai."),
+    "paywall": ("आपका मुफ़्त सवाल पूरा हुआ 🙏 आपका सवाल मैंने संभाल कर रखा है।\n"
+                "₹{price} में 30 दिन जितनी चाहें बात कीजिए — नीचे बटन दबाकर UPI से भरें।",
+                "Aapka muft sawaal poora hua 🙏 Aapka sawaal maine sambhaal kar rakha hai.\n"
+                "₹{price} mein 30 din jitni chahein baat kijiye — neeche button dabakar UPI se bharein."),
+    "claimed": ("धन्यवाद 🙏 आपका भुगतान देखा जा रहा है। पुष्टि होते ही सदस्यता शुरू हो जाएगी और आपके सवाल का जवाब मिलेगा।\n"
+                "अगर UPI ऐप में 12 अंकों का UTR नंबर दिखे, तो यहाँ भेज दीजिए (ज़रूरी नहीं)।",
+                "Dhanyavaad 🙏 Aapka bhugtaan dekha ja raha hai. Pushti hote hi sadasyata shuru ho jayegi aur aapke "
+                "sawaal ka jawab milega.\nAgar UPI app mein 12 ankon ka UTR number dikhe, to yahan bhej dijiye (zaroori nahi)."),
+    "waiting_payment": ("आपका भुगतान देखा जा रहा है 🙏 पुष्टि होते ही आपके सवाल का जवाब दूँगा।",
+                        "Aapka bhugtaan dekha ja raha hai 🙏 Pushti hote hi aapke sawaal ka jawab doonga."),
+    "utr_thanks": ("UTR नंबर मिल गया 🙏 पुष्टि होते ही बता दूँगा।", "UTR number mil gaya 🙏 Pushti hote hi bata doonga."),
+    "approved": ("🎉 आपकी सदस्यता शुरू हो गई! {until} तक आप गुरुजी से जितना चाहें बात कर सकते हैं 🙏",
+                 "🎉 Aapki sadasyata shuru ho gayi! {until} tak aap Guruji se jitna chahein baat kar sakte hain 🙏"),
+    "approved_ask": ("अब पूछिए, क्या जानना चाहते हैं?", "Ab poochhiye, kya jaanna chahte hain?"),
+    "rejected": ("माफ़ कीजिए 🙏 हमें ₹{amount} का भुगतान अभी नहीं मिला। अगर आपने भेजा है, तो कुछ देर बाद फिर से "
+                 "\"मैंने भेज दिया\" दबाइए। नीचे फिर से भरने का बटन है।",
+                 "Maaf kijiye 🙏 Humein ₹{amount} ka bhugtaan abhi nahi mila. Agar aapne bheja hai, to kuch der baad "
+                 "phir se \"Maine bhej diya\" dabaiye. Neeche phir se bharne ka button hai."),
+    "renew": ("आपकी सदस्यता {until} को पूरी हो रही है 🙏 चाहें तो अभी आगे बढ़ा लें — नए 30 दिन पुराने के बाद जुड़ेंगे।",
+              "Aapki sadasyata {until} ko poori ho rahi hai 🙏 Chahein to abhi aage badha lein — naye 30 din purane ke baad judenge."),
     "minor_end": ("आपसे बात करके अच्छा लगा 🙏 आगे की सलाह के लिए अपने माता-पिता या किसी बड़े से बात कीजिए। "
                   "आपको ढेर सारी शुभकामनाएँ!",
                   "Aapse baat karke achha laga 🙏 Aage ki salah ke liye apne mata-pita ya kisi bade se baat kijiye. "
@@ -74,19 +97,29 @@ def _t(key: str, deva: bool, **kw) -> str:
     return (hi if deva else en).format(**kw)
 
 
-def public_message(m: dict) -> dict:
+def public_message(m: dict, store=None) -> dict:
     """What the person's phone is allowed to see about a message."""
-    return {"id": m["id"], "from": "me" if m["role"] == "user" else "guruji", "text": m["text"],
-            "at": m["created_at"].isoformat(), "pending": m["status"] == "queued"}
+    out = {"id": m["id"], "from": "me" if m["role"] == "user" else "guruji", "text": m["text"],
+           "at": m["created_at"].isoformat(), "pending": m["status"] == "queued", "kind": m.get("kind", "text")}
+    if out["kind"] == "pay":
+        data = dict(m.get("data") or {})
+        pay = store.payment(data.get("payment_id")) if store else None
+        data["status"] = pay["status"] if pay else data.get("status", "pending")
+        out["data"] = data
+    return out
 
 
 class ChatService:
     def __init__(self, store, conversation: Conversation | None = None,
-                 free_questions: int = 1, price: int = 299):
+                 free_questions: int = 1, price: int = 299,
+                 upi_id: str | None = None, payee: str = "Guruji", days: int = 30):
         self.store = store
         self.conversation = conversation or Conversation(geocoder=self._cached_geocode)
         self.free_questions = free_questions
         self.price = price
+        self.upi_id = upi_id.strip() if upi_id else None
+        self.payee = payee
+        self.days = days
 
     # ------------------------------------------------------------ places (cached in the DB)
     def _cached_geocode(self, query: str) -> Place:
@@ -182,6 +215,21 @@ class ChatService:
             self.store.update_user(uid, state=state, **updates)
             return self._result(uid, new)
 
+        # Payment being checked: keep a UTR if they send one; hold questions until approval.
+        open_pay = self.store.open_payment(uid)
+        if open_pay and open_pay["status"] == "claimed" and not member_active(user):
+            new.append(self.store.add_message(uid, "user", text))
+            utr = upi.find_utr(text)
+            if utr:
+                self.store.update_payment(open_pay["id"], utr=utr)
+                say(_t("utr_thanks", deva))
+            else:
+                if state.get("step") == "chat":
+                    state["after_pay_question"] = text
+                say(_t("waiting_payment", deva))
+            self.store.update_user(uid, state=state, **updates)
+            return self._result(uid, new)
+
         # 5. Slow down.
         if self.store.count_user_messages_since(uid, hour_ago()) >= MAX_MESSAGES_PER_HOUR:
             new.append(self.store.add_message(uid, "user", text))
@@ -195,8 +243,12 @@ class ChatService:
             new.append(self.store.add_message(uid, "user", text))
             if state.get("is_minor") or user.get("is_minor"):
                 say(_t("minor_end", deva), flags=["minor", "no_sale"])
+            elif not upi.valid_upi_id(self.upi_id):
+                say(_t("paywall_soon", deva, price=self.price), flags=["paywall"])
             else:
+                state["after_pay_question"] = text
                 say(_t("paywall", deva, price=self.price), flags=["paywall"])
+                new.append(self._pay_card(uid, deva))
             self.store.update_user(uid, state=state, **updates)
             return self._result(uid, new)
 
@@ -208,8 +260,97 @@ class ChatService:
         turn = self.conversation.handle(state, text)
         user_msg = self.store.add_message(uid, "user", text, status="queued" if turn.queued else "ok")
         new = [user_msg] + self._store_turn(user, turn)
+        new += self._renewal_reminder(user, turn.state)
         self._save_state(user, turn, updates)
         return self._result(uid, new)
+
+    # ------------------------------------------------------------ payments
+    def _pay_card(self, uid: int, deva: bool) -> dict:
+        """The UPI card in the chat. Reuses the person's open payment so the amount stays the same."""
+        pay = self.store.open_payment(uid)
+        if pay is None or pay["status"] != "pending":
+            from datetime import timedelta
+            taken = self.store.open_amounts_since(now() - timedelta(days=7))
+            pay = self.store.create_payment(uid, upi.choose_amount(self.price, taken), days=self.days)
+        amount = upi.rupees(pay["amount_paise"])
+        data = {"payment_id": pay["id"], "amount": amount, "days": pay["days"], "upi_id": self.upi_id,
+                "payee": self.payee, "deva": deva,
+                "link": upi.upi_link(self.upi_id, self.payee, pay["amount_paise"], f"Guruji G{pay['id']}")}
+        return self.store.add_message(uid, "guruji", f"₹{amount} · {pay['days']} दिन की सदस्यता", kind="pay", data=data)
+
+    def _renewal_reminder(self, user: dict, state: dict) -> list[dict]:
+        """Once a day in the last 3 days of a membership: a gentle reminder with a pay card."""
+        if not member_active(user) or not upi.valid_upi_id(self.upi_id):
+            return []
+        from datetime import timedelta
+        left = user["member_until"] - now()
+        today = now().date().isoformat()
+        if left > timedelta(days=3) or state.get("renew_day") == today:
+            return []
+        state["renew_day"] = today
+        deva = state.get("deva", True)
+        until = user["member_until"].astimezone().strftime("%d-%m-%Y")
+        msg = self.store.add_message(user["id"], "guruji", _t("renew", deva, until=until), flags=["renewal"])
+        return [msg, self._pay_card(user["id"], deva)]
+
+    def claim_payment(self, user: dict, payment_id: int) -> dict:
+        """The person tapped "maine bhej diya"."""
+        with self.store.locks.hold(user["id"]):
+            pay = self.store.payment(payment_id)
+            if not pay or pay["user_id"] != user["id"]:
+                return {"messages": [], "chips": [], "waiting": False, "error": "not_found"}
+            user = self.store.user(user["id"])
+            deva = (user.get("state") or {}).get("deva", True)
+            new = []
+            if pay["status"] == "pending":
+                self.store.update_payment(payment_id, status="claimed", claimed_at=now())
+                self.store.add_alert(user["id"], "payment",
+                                     f"₹{upi.rupees(pay['amount_paise'])} — {user.get('name') or 'नया व्यक्ति'} ने भेजने की बात कही")
+                new.append(self.store.add_message(user["id"], "guruji", _t("claimed", deva)))
+            return self._result(user["id"], new)
+
+    def approve_payment(self, payment_id: int) -> bool:
+        """Owner saw the money: start/extend membership and answer the waiting question."""
+        from datetime import timedelta
+        pay = self.store.payment(payment_id)
+        if not pay or pay["status"] in ("approved",):
+            return False
+        uid = pay["user_id"]
+        with self.store.locks.hold(uid):
+            user = self.store.user(uid)
+            start = max(now(), user["member_until"]) if member_active(user) else now()
+            until = start + timedelta(days=pay["days"])
+            self.store.update_payment(payment_id, status="approved", decided_at=now())
+            self.store.update_user(uid, member_until=until)
+            self.store.resolve_alerts(uid, kind="payment")
+            state = user.get("state") or {}
+            deva = state.get("deva", True)
+            self.store.add_message(uid, "guruji", _t("approved", deva, until=until.astimezone().strftime("%d-%m-%Y")))
+            question = state.pop("after_pay_question", None)
+            user = self.store.user(uid)
+            if question and state.get("step") == "chat" and not user.get("paused"):
+                turn = self.conversation.handle(state, question)
+                self._store_turn(user, turn)
+                self._save_state(user, turn, {})
+            else:
+                self.store.add_message(uid, "guruji", _t("approved_ask", deva))
+                self.store.update_user(uid, state=state)
+        return True
+
+    def reject_payment(self, payment_id: int) -> bool:
+        pay = self.store.payment(payment_id)
+        if not pay or pay["status"] not in ("pending", "claimed"):
+            return False
+        uid = pay["user_id"]
+        with self.store.locks.hold(uid):
+            self.store.update_payment(payment_id, status="rejected", decided_at=now())
+            self.store.resolve_alerts(uid, kind="payment")
+            user = self.store.user(uid)
+            deva = (user.get("state") or {}).get("deva", True)
+            self.store.add_message(uid, "guruji", _t("rejected", deva, amount=upi.rupees(pay["amount_paise"])))
+            if upi.valid_upi_id(self.upi_id):
+                self._pay_card(uid, deva)
+        return True
 
     def _store_turn(self, user: dict, turn: Turn) -> list[dict]:
         uid = user["id"]
@@ -238,17 +379,24 @@ class ChatService:
             fields["free_used"] = user.get("free_used", 0) + 1
         self.store.update_user(user["id"], **fields)
 
+    def _waiting(self, user: dict) -> bool:
+        """Should the page check for news often? (late answer, owner, or a payment being checked)"""
+        if (user.get("state") or {}).get("queued_question") or user.get("paused"):
+            return True
+        pay = self.store.open_payment(user["id"])
+        return bool(pay and pay["status"] == "claimed")
+
     def _result(self, uid: int, new: list[dict]) -> dict:
         user = self.store.user(uid)
-        return {"messages": [public_message(m) for m in new], "chips": self.chips(user),
-                "waiting": bool((user.get("state") or {}).get("queued_question")) or bool(user.get("paused"))}
+        return {"messages": [public_message(m, self.store) for m in new], "chips": self.chips(user),
+                "waiting": self._waiting(user)}
 
     # ------------------------------------------------------------ polling + background work
     def poll(self, user: dict, after_id: int) -> dict:
         msgs = self.store.messages(user["id"], after_id=after_id)
         fresh = self.store.user(user["id"])
-        return {"messages": [public_message(m) for m in msgs], "chips": self.chips(fresh),
-                "waiting": bool((fresh.get("state") or {}).get("queued_question")) or bool(fresh.get("paused"))}
+        return {"messages": [public_message(m, self.store) for m in msgs], "chips": self.chips(fresh),
+                "waiting": self._waiting(fresh)}
 
     def retry_queued(self) -> int:
         """Answer questions that arrived while every AI was busy. Called every minute."""

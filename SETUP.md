@@ -147,15 +147,15 @@ the dashboard at least weekly; once the bot is live, its own traffic keeps it aw
 1. Best practice: open (or reuse) a **separate savings account** just for Guruji income,
    so payments are easy to check and to show in your income-tax return.
 2. Link it in GPay / PhonePe / Paytm / BHIM and note its **UPI ID** (looks like `name@okaxis`).
-3. Put it in `UPI_ID`. The checker prints a sample `upi://pay` link — open that link on
-   your phone with a ₹1 amount to a friend's phone first if you want to see how it looks.
+3. In Render → ai-guruji-us → Environment add `UPI_ID` = your UPI ID, then Save Changes.
+   Optional: `MEMBERSHIP_PRICE` (default 299) and `FREE_QUESTIONS` (default 1).
 
 Know this:
 - The payer's app usually shows your **bank-registered name**, not "Guruji". That's fine
   (it's honest); the website will say "Payment goes to <your name>, who runs AI Guruji".
-- A personal UPI ID sends **no automatic confirmation** to our server. In Stage 4 the user
-  submits their 12-digit UTR, and you tick "Approve" in the admin panel after seeing the
-  money in your bank app. Never approve from a screenshot alone.
+- A personal UPI ID sends **no automatic confirmation** to our server. The person taps
+  "मैंने भेज दिया"; you open `/admin/payments`, find that EXACT amount (paise included) in your
+  bank app, and tap Approve. Never approve from a screenshot alone.
 
 ⚠ Money trap: none. Personal UPI has no fees.
 

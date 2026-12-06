@@ -83,7 +83,9 @@ def _badges(u: dict) -> str:
 
 @router.get("", response_class=HTMLResponse)
 def chat_list(request: Request) -> str:
-    users = _svc(request).store.list_users(limit=200)
+    svc = _svc(request)
+    users = svc.store.list_users(limit=200)
+    to_check = len(svc.store.payments(("claimed",)))
     rows = "".join(
         f'<a class="row" href="/admin/chats/{u["id"]}"><div class="top">'
         f'<span class="name">{escape(u.get("name") or "नया व्यक्ति")} <span class="when">#{u["id"]}</span></span>'
@@ -91,7 +93,9 @@ def chat_list(request: Request) -> str:
         f'<div class="last">{escape((u.get("last_text") or "")[:90])}</div>{_badges(u)}</a>'
         for u in users) or '<div class="empty">अभी तक किसी ने बात नहीं की।</div>'
     return f"<!doctype html><html lang='hi'><head>{STYLE}<title>बातचीत</title></head><body>" \
-           f"<header><b>💬 सारी बातचीत ({len(users)})</b><a href='/admin/status'>🔌</a></header>{rows}" \
+           f"<header><b>💬 सारी बातचीत ({len(users)})</b>" \
+           f"<a href='/admin/payments'>💰{'<sup>' + str(to_check) + '</sup>' if to_check else ''}</a>" \
+           f"<a href='/admin/status'>🔌</a></header>{rows}" \
            f"<script>setTimeout(() => location.reload(), 30000)</script></body></html>"
 
 
@@ -112,6 +116,8 @@ def chat_detail(user_id: int, request: Request) -> str:
             bits.append(f'{m["provider"]} {m["seconds"]:.1f}s')
         if m.get("flags"):
             bits.append("⚑ " + ", ".join(m["flags"]))
+        if m.get("kind") == "pay":
+            bits.append("💳 भुगतान कार्ड")
         if m["status"] == "queued":
             bits.append("🕓 AI व्यस्त — जवाब बाकी")
         bubbles.append(f'<div class="m {cls}">{escape(m["text"])}<div class="mm">{escape(" · ".join(bits))}</div></div>')
@@ -123,6 +129,13 @@ def chat_detail(user_id: int, request: Request) -> str:
                f'मुफ़्त सवाल इस्तेमाल: {u.get("free_used", 0)} · '
                f'सदस्यता: {_when(u["member_until"]) + " तक" if member_active(u) else "नहीं"} · step: {escape(str(s.get("step")))}'
                f'<br>{_badges(u)}')
+    from app.payments.upi import rupees
+    pays = svc.store.payments(user_id=user_id, limit=10)
+    icons = {"pending": "🕓 कार्ड दिखाया", "claimed": "💰 भेजने की बात कही", "approved": "✅ मिला", "rejected": "❌ नहीं मिला"}
+    pay_html = "".join(f'<div class="card">₹{rupees(p["amount_paise"])} · {icons.get(p["status"], p["status"])}'
+                       f'{" · UTR " + escape(p["utr"]) if p.get("utr") else ""}'
+                       f'{" · <a href=/admin/payments>जाँचें</a>" if p["status"] in ("pending", "claimed") else ""}</div>'
+                       for p in pays)
     alerts = "".join(f'<div class="alert">⚠️ <b>{escape(a["kind"])}</b> — {escape(a.get("detail") or "")} '
                      f'({_when(a["created_at"])})</div>' for a in svc.store.alerts(user_id))
     pause_btn = ('<button class="btn resume" onclick="act(\'resume\')">▶️ गुरुजी चालू करें</button>' if u.get("paused")
@@ -131,7 +144,7 @@ def chat_detail(user_id: int, request: Request) -> str:
                else '<button class="btn mem" onclick="act(\'member\')">⭐ 30 दिन सदस्यता दें</button>')
     return f"""<!doctype html><html lang="hi"><head>{STYLE}<title>{escape(u.get("name") or "chat")}</title></head><body>
 <header><a href="/admin/chats">←</a><b>{escape(u.get("name") or "नया व्यक्ति")}</b></header>
-<div class="card">{details}</div>{alerts}
+<div class="card">{details}</div>{alerts}{pay_html}
 <div class="wrap" id="wrap">{''.join(bubbles)}</div>
 <div class="bar">
  <textarea id="reply" rows="2" placeholder="गुरुजी के रूप में जवाब लिखें… (भेजने पर गुरुजी अपने-आप रुक जाएँगे)"></textarea>

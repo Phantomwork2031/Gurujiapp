@@ -62,7 +62,9 @@ python -m scripts.check_setup    # checks every service you've configured
 - [x] Stage 3 — WhatsApp-style chat website at `/` (Hindi, no sign-in, phone-first, mic input),
       Supabase storage, free first question, crisis pause + alerts, owner takeover at `/admin/chats`,
       automatic retry when the AI is busy, "delete my data"
-- [ ] Stage 4 — UPI membership payments
+- [x] Stage 4 — UPI membership: pay card in chat (UPI link + copy ID + QR on laptops), unique paise
+      per payer, "maine bhej diya", owner approves at `/admin/payments`, membership +30 days, the
+      waiting question is answered automatically, renewal reminder in the last 3 days
 - [ ] Stage 5 — admin control panel
 - [ ] Stage 6 — daily rashifal + reels
 - [ ] Stage 7 — hardening, privacy & terms pages
