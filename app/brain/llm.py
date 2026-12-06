@@ -134,7 +134,7 @@ class LLMRouter:
 
     # ------------------------------------------------------------------ core
     def chat(self, messages: list[dict], *, paid_member: bool = False,
-             max_tokens: int = 350, temperature: float = 0.7) -> LLMResult:
+             max_tokens: int = 350, temperature: float = 0.7, json_mode: bool = False) -> LLMResult:
         providers = self.providers_for(paid_member)
         if not providers:
             raise AllProvidersBusy("No AI service is configured (add an API key in Render).")
@@ -146,7 +146,7 @@ class LLMRouter:
             for model in provider.models:
                 if provider.model_resting_until.get(model, 0) > now:
                     continue
-                result = self._try(provider, model, messages, max_tokens, temperature)
+                result = self._try(provider, model, messages, max_tokens, temperature, json_mode)
                 if result is not None:
                     return result
                 if not provider.available(time.monotonic()):
@@ -154,17 +154,19 @@ class LLMRouter:
         raise AllProvidersBusy("All AI services are busy or unavailable.")
 
     def _try(self, p: Provider, model: str, messages: list[dict],
-             max_tokens: int, temperature: float) -> LLMResult | None:
-        body = {"model": model, "messages": messages,
-                "max_tokens": max_tokens, "temperature": temperature, **p.extra_body}
+             max_tokens: int, temperature: float, json_mode: bool = False) -> LLMResult | None:
+        basic = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+        body = {**basic, **p.extra_body}
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {p.api_key}", **p.extra_headers}
         started = time.monotonic()
         try:
             r = self.client.post(f"{p.base_url}/chat/completions", json=body, headers=headers)
-            if r.status_code == 400 and p.extra_body and "reasoning" in r.text.lower():
-                # Some models don't accept the speed setting: retry once without it.
-                body = {k: v for k, v in body.items() if k not in p.extra_body}
-                r = self.client.post(f"{p.base_url}/chat/completions", json=body, headers=headers)
+            if (r.status_code == 400 and body != basic and not _location_blocked(r)
+                    and any(w in r.text.lower() for w in ("reasoning", "response_format", "json", "unknown", "unsupported", "invalid"))):
+                # Some models don't accept our optional settings: retry once with the basics only.
+                r = self.client.post(f"{p.base_url}/chat/completions", json=basic, headers=headers)
         except httpx.TimeoutException:
             log.warning("%s/%s timed out", p.name, model)
             p.last_error = f"{model}: timed out"
@@ -203,6 +205,12 @@ class LLMRouter:
             log.error("%s rejected the API key (HTTP %s) — check it in Render", p.name, r.status_code)
             p.disabled = True
             p.last_error = f"key rejected (HTTP {r.status_code}) — check the key in Render"
+        elif _location_blocked(r):
+            # Google refuses requests from some server regions (e.g. Render Singapore).
+            log.error("%s refuses this server's location — switching it off", p.name)
+            p.disabled = True
+            p.last_error = ("server location blocked by Google (Render region). "
+                            "Add GROQ_API_KEY, or move the Render service to Oregon")
         elif r.status_code in (400, 404):
             log.warning("%s model %s unavailable (HTTP %s): %s", p.name, model, r.status_code, r.text[:200])
             p.model_resting_until[model] = time.monotonic() + 3600
@@ -212,6 +220,10 @@ class LLMRouter:
             p.resting_until = time.monotonic() + 30
             p.last_error = f"{model}: server error HTTP {r.status_code}"
         return None
+
+
+def _location_blocked(r: httpx.Response) -> bool:
+    return r.status_code in (400, 403, 412) and "location is not supported" in r.text.lower()
 
 
 def _short(text: str) -> str:

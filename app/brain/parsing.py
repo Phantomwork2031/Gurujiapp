@@ -303,3 +303,30 @@ def extract_name(text: str) -> str | None:
     if looks_like_question(candidate):
         return None
     return " ".join(w.capitalize() if w.isascii() else w for w in words)
+
+
+# ================================================================== places
+_PLACE_FILLER = re.compile(
+    r"\b(?:zila|jila|zilla|jilla|district|distt|dist|pata\s*nahi|nahi\s*pata|maloom\s*nahi|yaad\s*nahi|"
+    r"mera|meri|mere|janm|janam|birth|born|hua|hui|tha|thi|hai|mein|me|main|gaon|gaanv|gav|village|"
+    r"shehar|shahar|sheher|city|town|ke\s*paas|ke\s*pas|near|ka|ki|ke|se|wala|wali|in|at|the|of|"
+    r"state|pradesh\s*ke|my|was|is|ek|kisi|chhota|chota|small|a|an)\b", re.IGNORECASE)
+_PLACE_FILLER_HI = re.compile(
+    r"(?:ज़िला|जिला|पता\s*नहीं|मालूम\s*नहीं|याद\s*नहीं|मेरा|मेरी|मेरे|जन्म|हुआ|हुई|था|थी|है|में|गाँव|गांव|शहर|"
+    r"के\s*पास|का|की|के|से|वाला|वाली|एक|किसी|छोटे|छोटा)(?=$|[\s,.।])")
+
+
+def place_candidates(text: str) -> list[str]:
+    """
+    Turn 'varanasi zila pata nahi' or 'mera janm Ballia ke paas ek gaon mein hua'
+    into search terms, best first: ['varanasi'] / ['Ballia ek', 'Ballia'].
+    """
+    t = normalise(text).strip(" .!?,।🙏")
+    cleaned = _PLACE_FILLER_HI.sub(" ", _PLACE_FILLER.sub(" ", t))
+    cleaned = " ".join(re.sub(r"[^\w\s,\-\u0900-\u097F]", " ", cleaned).split()).strip(" ,")
+    words = [w for w in re.split(r"[\s,]+", cleaned) if len(w) > 2]
+    out: list[str] = []
+    for c in [cleaned, " ".join(words), " ".join(words[:2]), words[0] if words else "", t]:
+        if c and c not in out:
+            out.append(c)
+    return out[:4]

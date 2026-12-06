@@ -1,8 +1,18 @@
 """
-The conversation: Guruji asks for birth details himself, one at a time,
-then answers questions. No forms, no boxes.
+The conversation: Guruji asks for birth details himself, then answers questions.
+No forms, no boxes.
 
-    name -> birth date -> birth time -> birth place -> "sahi hai?" -> chat
+HOW IT WORKS
+  Normal mode ("smart intake"): the AI chats naturally and, with every message,
+  also hands back the details it heard (name, date, time, place) as JSON.
+  CODE then checks each detail before accepting it:
+    - dates/times must be real and must actually appear in what the user typed
+      (so the AI can't invent them); our own parser wins if it disagrees
+    - the place must be found on the map (Nominatim)
+  When all four are known, code makes the kundli and Guruji moves to answering.
+
+  Backup mode: if every AI service is busy, the rule-based flow below takes
+  over (name -> date -> time -> place -> "sahi hai?"), so the chat never stops.
 
 Extras that make it feel natural:
   - "namaste" / "radhe radhe" gets a greeting back, not treated as a name
@@ -19,6 +29,9 @@ page) or in the database (Stage 3) without any change here.
 
 from __future__ import annotations
 
+import json
+import logging
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time
 from typing import Callable
@@ -26,9 +39,12 @@ from typing import Callable
 from app.brain import guardrails as g
 from app.brain import parsing as P
 from app.brain.guruji import GurujiBrain
-from app.brain.prompt import WELCOME_HI, format_facts
+from app.brain.llm import AllProvidersBusy
+from app.brain.prompt import INTAKE_PROMPT, WELCOME_HI, format_facts
 from app.kundli.chart import compute_chart, transits
 from app.kundli.geo import GeocoderUnavailable, Place, PlaceNotFound, geocode
+
+log = logging.getLogger("guruji.conversation")
 
 # (Devanagari, Hinglish) pairs. Guruji answers in the script the user writes in.
 S = {
@@ -61,6 +77,12 @@ S = {
                 "Koi baat nahi 🙏 Phir se bataiye, aapki janm tithi kya hai?"),
     "ready": ("धन्यवाद 🙏 आपकी कुंडली बन गई।\nअब पूछिए, आप क्या जानना चाहते हैं? काम, शादी, परिवार, पैसा — कुछ भी।",
               "Dhanyavaad 🙏 Aapki kundli ban gayi.\nAb poochhiye, aap kya jaanna chahte hain? Kaam, shaadi, parivaar, paisa — kuch bhi."),
+    "place_not_found_soft": ("{place} मुझे नक्शे पर नहीं मिला 🙏 पास का कोई बड़ा शहर या ज़िला बता दीजिए?",
+                             "{place} mujhe naqshe par nahi mila 🙏 Paas ka koi bada shehar ya zila bata dijiye?"),
+    "done": ("{name} जी, {date}{time}, {place} — आपकी कुंडली देख ली 🙏\nअब बताइए, क्या जानना चाहते हैं?",
+             "{name} ji, {date}{time}, {place} — aapki kundli dekh li 🙏\nAb bataiye, kya jaanna chahte hain?"),
+    "done_pending": ("{name} जी, {date}{time}, {place} — आपकी कुंडली देख ली 🙏",
+                     "{name} ji, {date}{time}, {place} — aapki kundli dekh li 🙏"),
     "ready_pending": ("धन्यवाद 🙏 आपकी कुंडली बन गई। अब आपके सवाल पर आते हैं…",
                       "Dhanyavaad 🙏 Aapki kundli ban gayi. Ab aapke sawaal par aate hain…"),
 }
@@ -97,10 +119,12 @@ def new_state() -> dict:
 class Conversation:
     def __init__(self, brain: GurujiBrain | None = None,
                  geocoder: Callable[[str], Place] = geocode,
-                 today: Callable[[], date] = date.today):
+                 today: Callable[[], date] = date.today,
+                 smart_intake: bool = True):
         self.brain = brain or GurujiBrain()
         self.geocoder = geocoder
         self.today = today
+        self.smart_intake = smart_intake
 
     # ------------------------------------------------------------ public
     def start(self) -> Turn:
@@ -127,6 +151,21 @@ class Conversation:
                         is_minor=bool(state.get("is_minor")))
 
         step = state.get("step", "name")
+        if step == "chat":
+            if not CORRECTION.search(text):
+                return self._answer(state, text)
+            state["step"] = step = "intake"          # "meri date galat hai" -> update details
+        if step == "confirm":                         # only reached in backup mode
+            return self._step_confirm(state, text, deva)
+
+        if self.smart_intake:
+            turn = self._smart_intake(state, text, deva)
+            if turn is not None:
+                return turn
+
+        # Backup mode: rule-based questions.
+        step = self._backup_step(state)
+        state["step"] = step
         handler = getattr(self, f"_step_{step}", self._step_name)
         return handler(state, text, deva)
 
@@ -204,13 +243,13 @@ class Conversation:
 
     def _step_place(self, state, text, deva) -> Turn:
         try:
-            place = self.geocoder(text)
-        except PlaceNotFound:
-            return Turn([say("place_unclear", deva)], state)
+            place = self._find_place(P.place_candidates(text))
         except GeocoderUnavailable as exc:
             return Turn([say("place_down", deva)], state, flags=["geocoder_down"], detail=str(exc))
-        state.update(place_query=text, place=place.short_name, lat=place.latitude,
-                     lon=place.longitude, tz=place.tz_name, step="confirm")
+        if not place:
+            return Turn([say("place_unclear", deva)], state)
+        self._set_place(state, text, place)
+        state["step"] = "confirm"
         return Turn([self._confirm_text(state, deva)], state)
 
     def _step_confirm(self, state, text, deva) -> Turn:
@@ -255,6 +294,177 @@ class Conversation:
              else say("time_unknown_words", deva))
         return say("confirm", deva, name=state["name"], date=d, time=t, place=state["place"])
 
+    def _find_place(self, candidates: list[str]) -> Place | None:
+        """Try a few cleaned-up versions of what the user typed (max 3 map lookups)."""
+        for q in candidates[:3]:
+            try:
+                return self.geocoder(q)
+            except PlaceNotFound:
+                continue
+        return None
+
+    def _set_place(self, state: dict, query: str, place: Place) -> None:
+        state.update(place_query=query, place=place.short_name, lat=place.latitude,
+                     lon=place.longitude, tz=place.tz_name)
+
+    @staticmethod
+    def _backup_step(state: dict) -> str:
+        if state.get("dob_options"):
+            return "dob_which"
+        if state.get("time_guess"):
+            return "time_period"
+        if not state.get("name"):
+            return "name"
+        if not state.get("dob"):
+            return "dob"
+        if not state.get("time") and not state.get("time_unknown"):
+            return "time"
+        if state.get("lat") is None:
+            return "place"
+        return "confirm"
+
+    @staticmethod
+    def _complete(state: dict) -> bool:
+        return bool(state.get("name") and state.get("dob")
+                    and (state.get("time") or state.get("time_unknown"))
+                    and state.get("lat") is not None)
+
+    # ------------------------------------------------------------ smart intake
+    def _smart_intake(self, state: dict, text: str, deva: bool) -> Turn | None:
+        """Natural AI conversation + code-checked details. None = use backup mode."""
+        log_ = state.setdefault("intake_log", [])
+        prompt = INTAKE_PROMPT.format(known=self._known(state, deva), missing=self._missing(state),
+                                      today=self.today().isoformat())
+        messages = [{"role": "system", "content": prompt}, *log_[-10:], {"role": "user", "content": text}]
+        try:
+            result = self.brain.router.chat(messages, json_mode=True, max_tokens=300, temperature=0.5)
+        except AllProvidersBusy:
+            return None
+        data = _parse_json(result.text)
+        if data is None:
+            log.warning("Intake reply was not valid JSON; using backup mode for this message")
+            return None
+
+        user_texts = [m["content"] for m in log_ if m["role"] == "user"][-3:] + [text]
+        flags: list[str] = []
+        reply = str(data.get("reply") or "").strip()[:400]
+
+        # --- name
+        name = data.get("name")
+        if isinstance(name, str) and P.extract_name(name):
+            state["name"] = P.extract_name(name)
+
+        # --- birth date: must be real, and the user must have typed a date-like thing
+        ours = P.parse_date(text, self.today())
+        llm_date = _iso_date(data.get("birth_date"), self.today())
+        if ours and not ours.ambiguous:
+            if llm_date and llm_date != ours.value:
+                flags.append("intake:date_from_parser")
+            llm_date = ours.value
+        if llm_date and any(_has_date_hint(u) for u in user_texts):
+            self._set_dob(state, llm_date)
+        elif llm_date:
+            flags.append("intake:date_rejected")
+
+        # --- birth time
+        our_time = P.parse_time(text)
+        if data.get("time_unknown") is True and any(P.parse_time(u) and P.parse_time(u).unknown for u in user_texts):
+            state.update(time=None, time_unknown=True)
+        elif not data.get("time_needs_period"):
+            llm_time = _hhmm(data.get("birth_time"))
+            if our_time and our_time.value and not our_time.needs_period:
+                llm_time = our_time.value
+            if llm_time and any(_has_time_hint(u) for u in user_texts):
+                state.update(time=llm_time.isoformat(timespec="minutes"), time_unknown=False)
+
+        # --- place: must be found on the map
+        place_text = data.get("place")
+        if isinstance(place_text, str) and place_text.strip() and place_text != state.get("place_query"):
+            try:
+                found = self._find_place([place_text.strip(), *P.place_candidates(text)])
+            except GeocoderUnavailable as exc:
+                return Turn([say("place_down", deva)], state, flags=["geocoder_down"], detail=str(exc))
+            if found:
+                self._set_place(state, place_text.strip(), found)
+            else:
+                flags.append("intake:place_not_found")
+                reply = say("place_not_found_soft", deva, place=place_text.strip())
+
+        # --- early question to answer later
+        q = data.get("question")
+        if isinstance(q, str) and q.strip() and not state.get("pending_question"):
+            state["pending_question"] = q.strip()[:500]
+
+        log_ += [{"role": "user", "content": text}]
+        turn_meta = dict(provider=result.provider, model=result.model, seconds=result.seconds,
+                         tokens=result.input_tokens + result.output_tokens)
+
+        if self._complete(state):
+            state["step"] = "chat"
+            state.pop("intake_log", None)
+            return self._finish_intake(state, deva, flags, turn_meta)
+
+        if not reply or g.check_output(reply):
+            reply = self._ask_next(state, deva)
+        log_ += [{"role": "assistant", "content": reply}]
+        state["intake_log"] = log_[-12:]
+        state["step"] = "intake"
+        return Turn([reply], state, flags=flags, is_minor=bool(state.get("is_minor")), **turn_meta)
+
+    def _finish_intake(self, state: dict, deva: bool, flags: list[str], meta: dict) -> Turn:
+        d = P.say_date(date.fromisoformat(state["dob"]), deva)
+        tm = (", " + P.say_time(time.fromisoformat(state["time"]), deva)) if state.get("time") else ""
+        pending = state.pop("pending_question", None)
+        key = "done_pending" if pending else "done"
+        summary = say(key, deva, name=state["name"], date=d, time=tm, place=state["place"])
+        if not pending:
+            return Turn([summary], state, flags=flags, is_minor=bool(state.get("is_minor")), **meta)
+        answer = self._answer(state, pending)
+        answer.replies.insert(0, summary)
+        answer.flags = flags + answer.flags
+        return answer
+
+    def _ask_next(self, state: dict, deva: bool) -> str:
+        step = self._backup_step(state)
+        if step == "name":
+            return say("ask_name_again", deva)
+        if step == "dob":
+            return say("ask_dob", deva, name=state["name"])
+        if step == "time":
+            return say("ask_time", deva, date=P.say_date(date.fromisoformat(state["dob"]), deva))
+        return say("ask_place", deva)
+
+    @staticmethod
+    def _missing(state: dict) -> str:
+        need = []
+        if not state.get("name"):
+            need.append("name")
+        if not state.get("dob"):
+            need.append("birth date")
+        if not state.get("time") and not state.get("time_unknown"):
+            need.append("birth time (or that they don't know it)")
+        if state.get("lat") is None:
+            need.append("birth place")
+        return ", ".join(need) or "nothing — all known"
+
+    @staticmethod
+    def _known(state: dict, deva: bool) -> str:
+        bits = []
+        if state.get("name"):
+            bits.append(f"name={state['name']}")
+        if state.get("dob"):
+            bits.append(f"birth_date={state['dob']}")
+        if state.get("time"):
+            bits.append(f"birth_time={state['time']}")
+        elif state.get("time_unknown"):
+            bits.append("birth_time=unknown")
+        if state.get("place"):
+            bits.append(f"place={state['place']}")
+        if state.get("pending_question"):
+            bits.append(f"question to answer later={state['pending_question']}")
+        bits.append("user writes in " + ("Devanagari" if deva else "Hinglish (English letters)"))
+        return "; ".join(bits)
+
     def facts_text(self, state: dict) -> str:
         birth_time = time.fromisoformat(state["time"]) if state.get("time") else None
         chart = compute_chart(date.fromisoformat(state["dob"]), birth_time,
@@ -280,3 +490,50 @@ class Conversation:
                     alert_owner=reply.alert_owner, queued=reply.queued, is_minor=reply.is_minor,
                     provider=reply.provider, model=reply.model, seconds=reply.seconds,
                     tokens=reply.input_tokens + reply.output_tokens, detail=reply.detail)
+
+
+# ---------------------------------------------------------------- module helpers
+CORRECTION = re.compile(
+    r"(galat|गलत|ग़लत|sahi\s*nahi|सही\s*नहीं|wrong|badal|बदल|change|actually|asal\s*mein|असल\s*में)"
+    r".{0,40}(date|tareekh|tarikh|तारीख|tithi|तिथि|janm|जन्म|samay|time|समय|baje|बजे|jagah|जगह|place|shehar|शहर|naam|नाम)"
+    r"|(date|tareekh|tarikh|तारीख|tithi|तिथि|janm|जन्म|samay|time|समय|jagah|जगह|place|naam|नाम)"
+    r".{0,40}(galat|गलत|ग़लत|sahi\s*nahi|सही\s*नहीं|wrong|badal|बदल|change)", re.IGNORECASE)
+
+_MONTH_WORDS = re.compile("|".join(sorted(map(re.escape, P._MONTH_LOOKUP), key=len, reverse=True)), re.IGNORECASE)
+_TIME_WORDS = re.compile(r"\d|sadhe|saadhe|साढ़े|sawa|सवा|paune|पौने|dedh|डेढ़|dhai|ढाई|baje|बजे|subah|सुबह|shaam|शाम|"
+                         r"raat|रात|dopahar|दोपहर|noon|midnight", re.IGNORECASE)
+
+
+def _has_date_hint(text: str) -> bool:
+    t = P.normalise(text)
+    return any(c.isdigit() for c in t) or bool(_MONTH_WORDS.search(t))
+
+
+def _has_time_hint(text: str) -> bool:
+    return bool(_TIME_WORDS.search(P.normalise(text)))
+
+
+def _iso_date(value, today: date) -> date | None:
+    try:
+        d = date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return d if date(1900, 1, 1) <= d <= today else None
+
+
+def _hhmm(value) -> time | None:
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(value or "").strip())
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return None
+    return time(int(m.group(1)), int(m.group(2)))
+
+
+def _parse_json(text: str) -> dict | None:
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    try:
+        data = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None

@@ -110,9 +110,11 @@ def fake_geocoder(q):
     return PRAYAGRAJ
 
 
-def convo(*replies):
+def convo(*replies, smart=False):
+    """smart=False tests the rule-based backup mode; smart=True the AI-led intake."""
     router = FakeRouter(*replies)
-    return Conversation(GurujiBrain(router), geocoder=fake_geocoder, today=lambda: TODAY), router
+    return Conversation(GurujiBrain(router), geocoder=fake_geocoder, today=lambda: TODAY,
+                        smart_intake=smart), router
 
 
 def run(c, messages, state=None):
@@ -215,7 +217,7 @@ def test_admin_chat_page(monkeypatch):
     from app.admin import guruji_page
     from app.main import app
 
-    c, router = convo("नमस्ते 🙏 समय अच्छा है।")
+    c, router = convo("नमस्ते 🙏 समय अच्छा है।")   # AI busy for intake -> backup flow
     monkeypatch.setattr(guruji_page, "_conversation", c)
     client = TestClient(app)
     auth = ("admin", "correct-horse-battery")
@@ -230,3 +232,114 @@ def test_admin_chat_page(monkeypatch):
         state = d["state"]
     assert d["replies"] == ["नमस्ते 🙏 समय अच्छा है।"] and d["provider"] == "fake"
     get_settings.cache_clear()
+
+
+
+# ================================================================ smart (AI-led) intake
+import json as _json
+
+
+def J(reply, **fields):
+    base = {"reply": reply, "name": None, "birth_date": None, "birth_time": None, "time_unknown": False,
+            "time_needs_period": False, "place": None, "question": None}
+    base.update(fields)
+    return _json.dumps(base, ensure_ascii=False)
+
+
+def test_smart_intake_feels_natural_and_completes():
+    c, router = convo(
+        J("Raj ji, aapse milkar achha laga 🙏 Aapka janm kab hua tha?", name="Raj"),
+        J("Achha, 8 January 2000. Samay yaad hai?", name="Raj", birth_date="2000-01-08"),
+        J("Koi baat nahi ji. Kis shehar mein janm hua?", name="Raj", birth_date="2000-01-08", time_unknown=True),
+        J("Varanasi, badhiya!", name="Raj", birth_date="2000-01-08", time_unknown=True,
+          place="Varanasi, Uttar Pradesh"),
+        smart=True)
+    s = new_state()
+    t = c.handle(s, "raj"); assert "milkar achha laga" in t.replies[0] and t.state["name"] == "Raj"
+    t = c.handle(t.state, "01 mahina 8va 2000"); assert t.state["dob"] == "2000-01-08"
+    t = c.handle(t.state, "pata nahi"); assert t.state["time_unknown"]
+    t = c.handle(t.state, "varanasi zila pata nahi")
+    assert t.state["step"] == "chat" and "kundli dekh li" in t.replies[0]
+    assert "intake_log" not in t.state
+    assert router.calls[0][0]["content"].startswith("You are \"Guruji\"")
+
+
+def test_smart_intake_rejects_invented_date():
+    c, _ = convo(J("Aapka naam?", birth_date="1990-05-05"), smart=True)
+    t = c.handle(new_state(), "namaste guruji")
+    assert "dob" not in t.state and "intake:date_rejected" in t.flags
+
+
+def test_our_parser_wins_over_ai_for_clear_dates():
+    c, _ = convo(J("Theek hai", name="Raj", birth_date="2000-01-01"), smart=True)
+    t = c.handle({"step": "intake", "history": [], "name": "Raj"}, "19/01/2000")
+    assert t.state["dob"] == "2000-01-19" and "intake:date_from_parser" in t.flags
+
+
+def test_smart_intake_place_not_found_is_natural():
+    c, _ = convo(J("Achha!", place="Nowhere Gaon"), smart=True)
+    t = c.handle({"step": "intake", "history": [], "name": "Raj", "dob": "2000-01-19", "time_unknown": True},
+                 "nowhere gaon")
+    assert "nahi mila" in t.replies[0] and t.state.get("lat") is None
+
+
+def test_smart_intake_answers_early_question_at_the_end():
+    c, router = convo(
+        J("Zaroor bataunga 🙏 Pehle aapka naam?", question="meri shaadi kab hogi?"),
+        J("Shukriya ji", name="Priya", birth_date="1998-10-10", birth_time="07:00",
+          place="Prayagraj", question="meri shaadi kab hogi?"),
+        "Shaadi ke yog achhe lagte hain 🙏",
+        smart=True)
+    t = c.handle(new_state(), "meri shaadi kab hogi?")
+    t = c.handle(t.state, "Priya, 10/10/1998 subah 7 baje Prayagraj")
+    assert t.state["step"] == "chat" and len(t.replies) == 2
+    assert "kundli dekh li" in t.replies[0] and t.replies[1].startswith("Shaadi ke yog")
+
+
+def test_smart_intake_falls_back_when_ai_busy():
+    c, _ = convo(smart=True)   # no AI replies -> busy
+    t = c.handle(new_state(), "Ramesh")
+    assert t.state["name"] == "Ramesh" and "janm tithi" in t.replies[0]
+
+
+def test_smart_intake_bad_json_falls_back():
+    c, _ = convo("sorry I can't do JSON", smart=True)
+    t = c.handle(new_state(), "Ramesh")
+    assert t.state["name"] == "Ramesh"
+
+
+def test_correction_during_chat():
+    c, _ = convo(J("Theek kiya", birth_date="2000-01-20"), smart=True)
+    state = {"step": "chat", "history": [], "name": "Raj", "dob": "2000-01-19", "time_unknown": True,
+             "place": "Prayagraj, Uttar Pradesh", "lat": 25.4, "lon": 81.8, "tz": "Asia/Kolkata"}
+    t = c.handle(state, "meri date galat hai, 20/01/2000 hai")
+    assert t.state["dob"] == "2000-01-20" and t.state["step"] == "chat" and "20 January 2000" in t.replies[0]
+
+
+def test_unsafe_intake_reply_is_replaced():
+    c, _ = convo(J("Aapko pukhraj pehnna chahiye. Naam?"), smart=True)
+    t = c.handle(new_state(), "hello")
+    assert "pukhraj" not in t.replies[0].lower()
+
+
+@pytest.mark.parametrize("text, first", [
+    ("varanasi zila pata nahi", "varanasi"), ("mera janm Ballia ke paas ek gaon mein hua", "Ballia"),
+    ("वाराणसी ज़िला", "वाराणसी"), ("मेरा जन्म बलिया में हुआ", "बलिया"), ("Mumbai mein", "Mumbai"),
+])
+def test_place_cleanup(text, first):
+    assert P.place_candidates(text)[0] == first
+
+
+def test_backup_place_step_uses_cleanup():
+    seen = []
+
+    def geocoder(q):
+        seen.append(q)
+        if q != "varanasi":
+            raise PlaceNotFound(q)
+        return PRAYAGRAJ
+
+    c = Conversation(GurujiBrain(FakeRouter()), geocoder=geocoder, today=lambda: TODAY, smart_intake=False)
+    t = c.handle({"step": "place", "history": [], "name": "Raj", "dob": "2000-01-01", "time_unknown": True},
+                 "varanasi zila pata nahi")
+    assert seen[0] == "varanasi" and t.state["step"] == "confirm"

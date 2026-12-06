@@ -287,3 +287,28 @@ def test_welcome_is_short_and_personal():
     from app.brain.prompt import WELCOME_HI
     assert "AI" in WELCOME_HI and "मनोरंजन" not in WELCOME_HI and "इंसान नहीं" not in WELCOME_HI
     assert len(WELCOME_HI) < 90
+
+
+def test_location_blocked_switches_gemini_off_and_uses_groq():
+    body = '{"error": {"code": 400, "message": "User location is not supported for the API use.", "status": "FAILED_PRECONDITION"}}'
+    r, calls = make_router({("gem.test", "g-lite"): [httpx.Response(400, text=body)],
+                            ("groq.test", "llama"): [ok("groq jawab"), ok("again")]})
+    assert r.chat([{"role": "user", "content": "x"}]).provider == "groq"
+    assert r.free[0].disabled and "location" in r.free[0].last_error
+    r.chat([{"role": "user", "content": "x"}])
+    assert calls.count(("gem.test", "g-lite")) == 1 and ("gem.test", "g-lite-2") not in calls
+
+
+def test_json_mode_retries_without_response_format():
+    import json
+    seen = []
+
+    def handler(req):
+        b = json.loads(req.content)
+        seen.append("response_format" in b)
+        return httpx.Response(400, text="response_format not supported") if "response_format" in b else ok('{"reply": "hi"}')
+
+    p = Provider("openrouter", "https://or.test/v1", "k", ["free"])
+    router = LLMRouter([p], client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert router.chat([{"role": "user", "content": "x"}], json_mode=True).text == '{"reply": "hi"}'
+    assert seen == [True, False]

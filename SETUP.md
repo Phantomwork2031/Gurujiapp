@@ -103,7 +103,9 @@ posted automatically instead of uploading them yourself. We'll decide then.
 
 Get each key, then put it in **Render → ai-guruji → Environment → Add Environment
 Variable**, and click **Save Changes** (Render restarts Guruji by itself, ~3 min).
-Gemini alone is enough to start; Groq and OpenRouter are backups.
+Add **Groq first**: Google's Gemini refuses requests from Render's Singapore region
+("User location is not supported"), so on a Singapore service Gemini is switched off
+automatically. Gemini works if the Render service is in Oregon. OpenRouter is the last backup.
 
 | Provider | Steps | Render variable name |
 |---|---|---|
@@ -173,7 +175,7 @@ Their policy: max 1 request/second, identify yourself, cache results. Stage 1 co
 2. **New → Web Service** → pick `Gurujiapp`.
 3. Fill in:
    - Name: `ai-guruji` (this becomes `ai-guruji.onrender.com`, or similar if taken)
-   - Region: **Singapore** (closest to India)
+   - Region: **Oregon (US West)** (Gemini refuses Singapore; the extra distance adds well under a second)
    - Branch: `main` · Runtime: **Python 3**
    - Build command: `pip install -r requirements.txt`
    - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
