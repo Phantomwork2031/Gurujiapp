@@ -168,6 +168,18 @@ def _ascendant(jd: float, lat: float, lon: float) -> float:
     return ascmc[0] % 360
 
 
+def transits(moon_rashi_index: int, on: datetime | None = None) -> list[dict]:
+    """Where the planets are today (gochar), counted as houses from the birth Moon."""
+    on = on or datetime.now(timezone.utc)
+    out = []
+    for name, (lon, speed) in _planet_longitudes(_julian_day(on.astimezone(timezone.utc))).items():
+        p = Position(name, lon, retrograde=speed < 0)
+        out.append({"name": name, "rashi": p.rashi, "rashi_hi": p.rashi_hi,
+                    "house_from_moon": (p.rashi_index - moon_rashi_index) % 12 + 1,
+                    "retrograde": p.retrograde})
+    return out
+
+
 def to_utc(birth_date: date, birth_time: time, tz_name: str) -> tuple[datetime, datetime]:
     local = datetime.combine(birth_date, birth_time).replace(tzinfo=ZoneInfo(tz_name))
     return local, local.astimezone(timezone.utc)

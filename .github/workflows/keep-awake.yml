@@ -1,0 +1,18 @@
+# Backup keep-awake ping (the main one is on cron-job.org).
+# Render's free plan sleeps after 15 idle minutes; visiting /health every
+# 10 minutes keeps Guruji awake so users never wait for a cold start.
+# Free: GitHub Actions minutes are free for public repositories.
+name: keep-awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}   # lets you run it by hand from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping Guruji
+        run: curl -fsS --max-time 90 --retry 2 https://ai-guruji-yhdg.onrender.com/health

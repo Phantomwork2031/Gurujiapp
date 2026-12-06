@@ -55,7 +55,8 @@ python -m scripts.check_setup    # checks every service you've configured
 - [x] Stage 0 — project skeleton, settings, setup checker
 - [x] Stage 1 — kundli engine (planets, lagna, rashi, nakshatra, Vimshottari dasha), tested
       against a published reference chart; private test page at `/admin/kundli`
-- [ ] Stage 2 — Guruji's brain (prompt, LLM router, guardrails)
+- [x] Stage 2 — Guruji's brain: Hindi WhatsApp-style prompt, LLM router with automatic
+      fallback (Gemini → Groq → OpenRouter), safety checks in code; private test chat at `/admin/guruji`
 - [ ] Stage 3 — WhatsApp-style chat website (Hindi, no sign-in)
 - [ ] Stage 4 — UPI membership payments
 - [ ] Stage 5 — admin control panel

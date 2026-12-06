@@ -38,9 +38,19 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
-    # Stage 7 switch: when true, PAID members' chats go to a paid API tier
-    # (whose data is not used for training). Free users stay on free tiers.
+    # Models to try, in order, for each provider (comma-separated). If one is
+    # retired or busy, the router moves to the next automatically.
+    gemini_models: str = "gemini-flash-lite-latest,gemini-3.1-flash-lite"
+    groq_models: str = "llama-3.3-70b-versatile,llama-3.1-8b-instant"
+    openrouter_models: str = "openrouter/free"
+    llm_timeout_seconds: float = 20.0
+
+    # Stage 7 switch: when true, PAID members' chats go ONLY to the paid API
+    # below (whose data is not used for training). Free users stay on free tiers.
     llm_paid_mode: bool = False
+    paid_llm_api_key: SecretStr | None = None
+    paid_llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    paid_llm_model: str = "gemini-3.1-flash-lite"
 
     # --- Meta / Facebook — OPTIONAL, only for auto-posting reels (Stage 6) ---
     # Chat happens on our own website, so no Messenger webhook is needed.

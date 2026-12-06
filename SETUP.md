@@ -6,8 +6,8 @@
 >
 > | Stage | Do these sections |
 > |---|---|
-> | 1 (now) | 3 Facebook Page, 8 Render |
-> | 2 | 4 LLM keys |
+> | 1 | 3 Facebook Page, 8 Render |
+> | 2 (now) | 4 AI keys |
 > | 3 | 5 Supabase |
 > | 4 | 6 UPI ID |
 >
@@ -99,19 +99,25 @@ posted automatically instead of uploading them yourself. We'll decide then.
 
 ---
 
-## 4. LLM API keys (all free tiers)
+## 4. AI keys (all free tiers)
 
-| Provider | Where | Paste into |
+Get each key, then put it in **Render → ai-guruji → Environment → Add Environment
+Variable**, and click **Save Changes** (Render restarts Guruji by itself, ~3 min).
+Gemini alone is enough to start; Groq and OpenRouter are backups.
+
+| Provider | Steps | Render variable name |
 |---|---|---|
-| Google Gemini | aistudio.google.com → **Get API key** | `GEMINI_API_KEY` |
-| Groq | console.groq.com → API Keys | `GROQ_API_KEY` |
-| OpenRouter | openrouter.ai → Keys | `OPENROUTER_API_KEY` |
+| Google Gemini | aistudio.google.com → sign in with Google → **Get API key** → **Create API key** → copy | `GEMINI_API_KEY` |
+| Groq | console.groq.com → sign in with Google → **API Keys** → **Create API Key** (name: Guruji) → copy (shown only once) | `GROQ_API_KEY` |
+| OpenRouter | openrouter.ai → **Sign in** → your profile picture → **Keys** → **Create Key** → copy | `OPENROUTER_API_KEY` |
+
+Then open `https://<your-service>.onrender.com/admin/guruji`, fill in a name, birth date and
+place, and chat. The small grey line under each reply shows which AI answered.
 
 ⚠ Money traps:
-- **Gemini:** do NOT "Set up billing" / link a billing account on that Google Cloud
-  project. That moves you to the paid tier and charges per token.
-- **OpenRouter:** do NOT buy credits.
-- **Groq:** do NOT upgrade to the Developer tier.
+- **Gemini:** never click "Set up billing" / "Upgrade". That moves you to the paid tier.
+- **OpenRouter:** never add credits.
+- **Groq:** never upgrade to the Developer tier.
 
 Privacy note: free tiers may use prompts to improve their models. Our privacy policy
 (Stage 7) will say so, and paid members move to a paid tier later (the `LLM_PAID_MODE` switch).

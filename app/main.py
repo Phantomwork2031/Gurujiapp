@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.admin.guruji_page import router as admin_guruji_router
 from app.admin.kundli_page import router as admin_kundli_router
 from app.config import get_settings
 
@@ -40,7 +41,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AI Guruji",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
     # Hide the auto-generated API docs in production; keep them while developing.
     docs_url=None if settings.is_production else "/docs",
@@ -48,6 +49,7 @@ app = FastAPI(
 )
 
 app.include_router(admin_kundli_router)
+app.include_router(admin_guruji_router)
 
 # AGPL-3.0 requires offering the source code to everyone who uses the service.
 SOURCE_CODE_URL = "https://github.com/Phantomwork2031/Gurujiapp"
