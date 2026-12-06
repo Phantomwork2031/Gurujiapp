@@ -231,7 +231,6 @@ def client(monkeypatch):
 def test_page_is_mobile_chat(client):
     page = client.get("/").text
     assert "गुरुजी" in page and 'name="viewport"' in page and "/api/send" in page
-    assert "github.com/Phantomwork2031/Gurujiapp" in page
 
 
 def test_api_flow(client):
@@ -283,3 +282,13 @@ def test_admin_chats_and_takeover(client):
     client.post(f"/admin/chats/{uid}/action", auth=auth, json={"kind": "member"})
     assert client.svc.store.user(uid)["member_until"] > now() + timedelta(days=29)
     assert client.post(f"/admin/chats/{uid}/action", auth=auth, json={"kind": "hack"}).status_code == 422
+
+
+def test_about_page_has_privacy_helpline_and_source(client):
+    page = client.get("/about").text
+    assert "14416" in page and "मिटाएँ" in page and "github.com/Phantomwork2031/Gurujiapp" in page
+
+
+def test_chat_menu_has_about_not_source(client):
+    page = client.get("/").text
+    assert 'href="/about"' in page and "Source code" not in page

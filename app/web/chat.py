@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 router = APIRouter()
 
 PAGE = (Path(__file__).parent / "chat_page.html").read_text(encoding="utf-8")
+ABOUT = (Path(__file__).parent / "about_page.html").read_text(encoding="utf-8")
 COOKIE = "guruji_t"
 SOURCE_CODE_URL = "https://github.com/Phantomwork2031/Gurujiapp"
 
@@ -65,7 +66,13 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
 
 @router.get("/", response_class=HTMLResponse)
 def chat_page() -> str:
-    return PAGE.replace("__SOURCE__", SOURCE_CODE_URL)
+    return PAGE
+
+
+@router.get("/about", response_class=HTMLResponse)
+def about_page() -> str:
+    # AGPL-3.0: the source code is offered to everyone who uses the service.
+    return ABOUT.replace("__SOURCE__", SOURCE_CODE_URL)
 
 
 @router.post("/api/open")

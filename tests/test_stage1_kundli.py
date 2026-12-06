@@ -183,3 +183,46 @@ def test_admin_kundli_page_requires_password(monkeypatch):
     assert r.status_code == 200
     assert "कर्क" in r.text and "मकर" in r.text      # lagna Cancer, rashi Capricorn
     get_settings.cache_clear()
+
+
+def _geo_client(handler):
+    return httpx.Client(transport=httpx.MockTransport(handler), headers={"User-Agent": "test"})
+
+
+def _fast(monkeypatch):
+    monkeypatch.setattr(geo._limiter, "min_interval", 0)
+    monkeypatch.setattr(geo._photon_limiter, "min_interval", 0)
+    geo._cache.clear()
+
+
+def test_photon_used_when_nominatim_blocks_us(monkeypatch):
+    _fast(monkeypatch)
+
+    def handler(req):
+        if "nominatim" in req.url.host:
+            return httpx.Response(403, text="Access blocked")
+        return httpx.Response(200, json={"features": [{"geometry": {"coordinates": [76.13, 28.79]},
+                              "properties": {"name": "Bhiwani", "county": "Bhiwani", "state": "Haryana", "country": "India"}}]})
+
+    p = geo.geocode("Bhiwani", client=_geo_client(handler))
+    assert p.display_name == "Bhiwani, Haryana, India" and p.short_name == "Bhiwani, Haryana"
+    assert geo.last_errors["nominatim"] == "HTTP 403"
+
+
+def test_photon_used_when_nominatim_finds_nothing(monkeypatch):
+    _fast(monkeypatch)
+
+    def handler(req):
+        if "nominatim" in req.url.host:
+            return httpx.Response(200, json=[])
+        assert req.url.params["bbox"] == geo.INDIA_BBOX
+        return httpx.Response(200, json={"features": [{"geometry": {"coordinates": [77.0, 28.0]},
+                              "properties": {"name": "Chhota Gaon", "state": "Haryana"}}]})
+
+    assert geo.geocode("chhota gaon", client=_geo_client(handler)).latitude == 28.0
+
+
+def test_both_services_down(monkeypatch):
+    _fast(monkeypatch)
+    with pytest.raises(geo.GeocoderUnavailable):
+        geo.geocode("Mumbai", client=_geo_client(lambda req: httpx.Response(503)))

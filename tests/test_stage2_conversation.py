@@ -354,3 +354,58 @@ def test_backup_mode_is_flagged_with_reason():
     c, _ = convo(smart=True)
     t = c.handle(new_state(), "Ramesh")
     assert "intake:backup" in t.flags and "GEMINI_API_KEY" in t.detail
+
+
+# ================================================================ place can't be found -> carry on warmly
+from app.kundli.geo import GeocoderUnavailable
+
+
+def _ready_for_place():
+    return {"step": "intake", "history": [], "name": "Lakshay", "dob": "2000-10-15", "time_unknown": True, "deva": False}
+
+
+def test_map_service_down_uses_approx_place_immediately():
+    def down(q):
+        raise GeocoderUnavailable("blocked")
+    c = Conversation(GurujiBrain(FakeRouter()), geocoder=down, today=lambda: TODAY, smart_intake=False)
+    t = c.handle({**_ready_for_place(), "step": "place"}, "Bhiwani")
+    assert t.state["place_approx"] and t.state["place"] == "Bhiwani" and t.state["lat"] == 22.5
+    assert "rashi aur nakshatra" in t.replies[0]
+
+
+def test_unknown_village_asks_once_then_carries_on():
+    c, _ = convo(J("Achha", place="Nowhere Gaon"), J("Theek", place="Nowhere Kalan"), smart=True)
+    t = c.handle(_ready_for_place(), "nowhere gaon")
+    assert "naqshe par nahi mila" in t.replies[0] and t.state.get("lat") is None
+    t = c.handle(t.state, "nowhere kalan")
+    assert t.state["step"] == "chat" and t.state["place_approx"]
+    assert "rashi aur nakshatra" in t.replies[0] and "kundli dekh li" in t.replies[1]
+
+
+def test_pata_nahi_for_place_carries_on():
+    c, _ = convo(J("Koi baat nahi"), smart=True)
+    t = c.handle(_ready_for_place(), "pata nahi")
+    assert t.state["step"] == "chat" and t.state["place_approx"] and t.state["place"] == "Bharat"
+
+
+def test_pata_nahi_for_time_is_not_place():
+    c, _ = convo(J("Koi baat nahi, janm kahan hua?", time_unknown=True), smart=True)
+    state = {"step": "intake", "history": [], "name": "Raj", "dob": "2000-10-15", "deva": False}
+    t = c.handle(state, "pata nahi")
+    assert t.state["time_unknown"] and "lat" not in t.state and t.state["step"] == "intake"
+
+
+def test_approx_place_drops_lagna_from_facts():
+    c, _ = convo()
+    state = {**_ready_for_place(), "time": "06:30", "time_unknown": False}
+    Conversation._approx_place(state, None, False)
+    facts = c.facts_text(state)
+    import re
+    assert "Janm sthan pakka nahi" in facts and "Lagna:" not in facts and not re.search(r"bhav \d", facts)
+
+
+@pytest.mark.parametrize("text, unknown", [("pata nahi", True), ("mujhe nahi pata", True), ("पता नहीं", True),
+                                           ("varanasi zila pata nahi", False), ("Bhiwani", False)])
+def test_says_unknown(text, unknown):
+    from app.brain.conversation import _says_unknown
+    assert _says_unknown(text) is unknown

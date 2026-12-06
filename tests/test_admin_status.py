@@ -5,7 +5,10 @@ from fastapi.testclient import TestClient
 
 
 @pytest.fixture(autouse=True)
-def _fresh_settings():
+def _fresh_settings(monkeypatch):
+    # never call the real map services from tests
+    from app.admin import status_page
+    monkeypatch.setattr(status_page, "check_places", lambda: (True, "जगह खोज", "test"))
     yield
     from app.config import get_settings
     get_settings.cache_clear()

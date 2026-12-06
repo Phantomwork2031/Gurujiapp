@@ -64,6 +64,20 @@ def _check_database() -> tuple[bool, str]:
         return False, f"{hint} ({msg[:160]})"
 
 
+def check_places() -> tuple[bool, str, str]:
+    """Look up one real place through the map services (result is cached after the first time)."""
+    from app.kundli import geo
+    try:
+        p = geo.geocode("Bhiwani, Haryana")
+        errs = ", ".join(f"{k}: {v}" for k, v in geo.last_errors.items())
+        note = f" (रुकावट: {errs} — दूसरी सेवा से मिला)" if errs else ""
+        return True, "जगह खोज", f"काम कर रहा है: {p.short_name}{note}"
+    except geo.GeocoderUnavailable as exc:
+        return False, "जगह खोज", f"दोनों मैप सेवाएँ अभी जवाब नहीं दे रहीं ({exc}). गुरुजी फिर भी बिना जगह के बात करेंगे।"
+    except Exception as exc:  # noqa: BLE001
+        return False, "जगह खोज", f"{type(exc).__name__}: {str(exc)[:120]}"
+
+
 def _row(ok: bool | None, name: str, detail: str) -> str:
     icon = "✅" if ok else ("⚪" if ok is None else "❌")
     return f"<tr><td>{icon}</td><td><b>{escape(name)}</b></td><td>{escape(detail)}</td></tr>"
@@ -98,8 +112,7 @@ def status_page() -> str:
         else:
             rows.append(_row(True, f"AI: {name}", "key मौजूद है, कोई error नहीं"))
 
-    rows.append(_row(s.nominatim_user_agent is not None, "जगह खोज (Nominatim)",
-                     "सेट है" if s.nominatim_user_agent else "NOMINATIM_USER_AGENT नहीं डाला"))
+    rows.append(_row(*check_places()))
     rows.append(_row(s.upi_id is not None if s.upi_id else None, "UPI ID", "सेट है" if s.upi_id else "Stage 4 में चाहिए"))
 
     return f"""<!doctype html><html lang="hi"><head><meta charset="utf-8">

@@ -25,7 +25,7 @@ def test_health_ok():
 def test_home_page_is_plain_and_links_source():
     r = client.get("/")
     assert r.status_code == 200 and "गुरुजी" in r.text
-    assert "github.com/Phantomwork2031/Gurujiapp" in r.text
+    assert "github.com/Phantomwork2031/Gurujiapp" in client.get("/about").text
     assert "entertainment" not in r.text and "मनोरंजन" not in r.text
 
 

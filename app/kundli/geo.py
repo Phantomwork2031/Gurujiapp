@@ -2,7 +2,14 @@
 Turn a place name typed by a user ("Prayagraj", "वाराणसी", "Ballia UP") into
 latitude, longitude and time zone.
 
-Geocoder: Nominatim (OpenStreetMap), free. Its usage policy requires us to:
+Two free map services, tried in order:
+  1. Nominatim (OpenStreetMap)
+  2. Photon (komoot, also OpenStreetMap data, typo-tolerant) — used when
+     Nominatim refuses us (shared cloud servers sometimes get blocked) or
+     finds nothing. Photon asks for "fair" use; we send one request per
+     place a person types, and cache every result.
+
+Nominatim's usage policy requires us to:
   1. send at most 1 request per second       -> _RateLimiter below
   2. identify the app with a real User-Agent -> NOMINATIM_USER_AGENT setting
   3. cache results, not repeat lookups        -> _cache below (Stage 3 adds a DB cache)
@@ -23,6 +30,8 @@ from timezonefinder import TimezoneFinder
 from app.config import get_settings
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+PHOTON_URL = "https://photon.komoot.io/api/"
+INDIA_BBOX = "68.1,6.5,97.4,35.7"   # lon/lat box around India, for Photon
 
 
 @dataclass(frozen=True)
@@ -66,6 +75,8 @@ class _RateLimiter:
 
 
 _limiter = _RateLimiter(min_interval=1.1)
+_photon_limiter = _RateLimiter(min_interval=1.0)
+last_errors: dict[str, str] = {}   # shown on /admin/status
 _cache: dict[str, Place] = {}
 _tf: TimezoneFinder | None = None
 
@@ -91,29 +102,62 @@ def _search(client: httpx.Client, query: str, india_only: bool) -> list[dict]:
     return r.json()
 
 
+def _photon(client: httpx.Client, query: str, india_only: bool) -> list[dict]:
+    params = {"q": query, "limit": 1, "lang": "en"}
+    if india_only:
+        params["bbox"] = INDIA_BBOX
+    _photon_limiter.wait()
+    r = client.get(PHOTON_URL, params=params)
+    r.raise_for_status()
+    data = r.json()
+    features = data.get("features", []) if isinstance(data, dict) else []
+    out = []
+    for f in features[:1]:
+        lon, lat = f["geometry"]["coordinates"][:2]
+        props = f.get("properties", {})
+        parts = [props.get("name"), props.get("county") or props.get("district") or props.get("city"),
+                 props.get("state"), props.get("country")]
+        seen, label = set(), []
+        for part in parts:
+            if part and part not in seen:
+                seen.add(part)
+                label.append(part)
+        out.append({"lat": lat, "lon": lon, "display_name": ", ".join(label) or query})
+    return out
+
+
 def geocode(query: str, client: httpx.Client | None = None) -> Place:
-    """Find a place. Tries India first (most users), then the whole world."""
+    """Find a place: Nominatim (India, then world), then Photon (India, then world)."""
     key = _normalise(query)
     if not key:
         raise PlaceNotFound(query)
     if key in _cache:
         return _cache[key]
 
-    user_agent = get_settings().nominatim_user_agent
-    if not user_agent:
-        raise GeocoderUnavailable("NOMINATIM_USER_AGENT is not set")
-
+    user_agent = get_settings().nominatim_user_agent or "AIGuruji/0.1"
     own_client = client is None
-    client = client or httpx.Client(headers={"User-Agent": user_agent}, timeout=15)
+    client = client or httpx.Client(headers={"User-Agent": user_agent}, timeout=12)
+    hits: list[dict] = []
+    failures = 0
     try:
-        hits = _search(client, query, india_only=True) or _search(client, query, india_only=False)
-    except httpx.HTTPError as exc:
-        raise GeocoderUnavailable(str(exc)) from exc
+        for name, search in (("nominatim", _search), ("photon", _photon)):
+            try:
+                hits = search(client, query, True) or search(client, query, False)
+                last_errors.pop(name, None)
+            except (httpx.HTTPError, ValueError, KeyError) as exc:
+                failures += 1
+                code = getattr(getattr(exc, "response", None), "status_code", None)
+                last_errors[name] = f"HTTP {code}" if code else type(exc).__name__
+                continue
+            if hits:
+                break
     finally:
         if own_client:
             client.close()
 
     if not hits:
+        if failures == 2:
+            raise GeocoderUnavailable("both map services failed: " + ", ".join(f"{k} {v}" for k, v in last_errors.items()))
         raise PlaceNotFound(query)
     hit = hits[0]
     lat, lon = float(hit["lat"]), float(hit["lon"])

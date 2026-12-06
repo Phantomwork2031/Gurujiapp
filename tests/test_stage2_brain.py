@@ -329,3 +329,18 @@ def test_model_rejecting_extras_is_remembered():
     router.chat([{"role": "user", "content": "1"}])
     router.chat([{"role": "user", "content": "2"}])
     assert seen == [True, False, False]   # second message goes straight to the basic request
+
+
+def test_prompt_is_warm_and_offers_free_religious_remedies():
+    for must in ("WARM COMPANION", "Hanuman Chalisa", "cost nothing", "ask ONE gentle question",
+                 'never "required"', "gemstones (ratna)"):
+        assert must in SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("good", [
+    "Roz subah Hanuman Chalisa padhiye aur ek diya jalaiye 🙏",
+    "शनिवार को 'ॐ शं शनैश्चराय नमः' का जाप करें, मन शांत रहेगा।",
+    "Ghar par hi thodi der puja kariye, sab theek hoga.",
+])
+def test_free_religious_remedies_pass_output_check(good):
+    assert g.check_output(good) == []

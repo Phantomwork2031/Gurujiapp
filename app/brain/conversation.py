@@ -79,6 +79,9 @@ S = {
                 "Koi baat nahi 🙏 Phir se bataiye, aapki janm tithi kya hai?"),
     "ready": ("धन्यवाद 🙏 आपकी कुंडली बन गई।\nअब पूछिए, आप क्या जानना चाहते हैं? काम, शादी, परिवार, पैसा — कुछ भी।",
               "Dhanyavaad 🙏 Aapki kundli ban gayi.\nAb poochhiye, aap kya jaanna chahte hain? Kaam, shaadi, parivaar, paisa — kuch bhi."),
+    "place_approx": ("कोई बात नहीं 🙏 जगह के बिना भी आपकी राशि और नक्षत्र से अच्छी बात हो सकती है।",
+                     "Koi baat nahi 🙏 Jagah ke bina bhi aapki rashi aur nakshatra se achhi baat ho sakti hai."),
+    "india": ("भारत", "Bharat"),
     "place_not_found_soft": ("{place} मुझे नक्शे पर नहीं मिला 🙏 पास का कोई बड़ा शहर या ज़िला बता दीजिए?",
                              "{place} mujhe naqshe par nahi mila 🙏 Paas ka koi bada shehar ya zila bata dijiye?"),
     "done": ("{name} जी, {date}{time}, {place} — आपकी कुंडली देख ली 🙏\nअब बताइए, क्या जानना चाहते हैं?",
@@ -251,15 +254,18 @@ class Conversation:
         return Turn([say("ask_place", deva)], state)
 
     def _step_place(self, state, text, deva) -> Turn:
-        try:
-            place = self._find_place(P.place_candidates(text))
-        except GeocoderUnavailable as exc:
-            return Turn([say("place_down", deva)], state, flags=["geocoder_down"], detail=str(exc))
-        if not place:
-            return Turn([say("place_unclear", deva)], state)
-        self._set_place(state, text, place)
+        intro = []
+        if _says_unknown(text):
+            self._approx_place(state, None, deva)
+            intro.append(say("place_approx", deva))
+        else:
+            outcome = self._place_or_approx(state, text, P.place_candidates(text))
+            if outcome == "ask_again":
+                return Turn([say("place_unclear", deva)], state)
+            if outcome == "approx":
+                intro.append(say("place_approx", deva))
         state["step"] = "confirm"
-        return Turn([self._confirm_text(state, deva)], state)
+        return Turn(intro + [self._confirm_text(state, deva)], state)
 
     def _step_confirm(self, state, text, deva) -> Turn:
         answer = P.yes_no(text)
@@ -313,7 +319,31 @@ class Conversation:
                 continue
         return None
 
+    def _place_or_approx(self, state: dict, label: str, candidates: list[str]) -> str:
+        """'found', 'ask_again' (first miss: ask for a nearby town) or 'approx' (carry on without it)."""
+        try:
+            found = self._find_place(candidates)
+        except GeocoderUnavailable:
+            found = None
+            state["place_tries"] = 99          # map service is down: don't make the person wait
+        if found:
+            self._set_place(state, label, found)
+            return "found"
+        state["place_tries"] = state.get("place_tries", 0) + 1
+        if state["place_tries"] >= 2:
+            self._approx_place(state, label, state.get("deva", True))
+            return "approx"
+        return "ask_again"
+
+    @staticmethod
+    def _approx_place(state: dict, label: str | None, deva: bool) -> None:
+        """Unknown place: use the middle of India. Moon sign, nakshatra and dasha barely change;
+        lagna and houses are left out of the reading."""
+        state.update(place=label or say("india", deva), place_query=label or "", lat=22.5, lon=79.0,
+                     tz="Asia/Kolkata", place_approx=True)
+
     def _set_place(self, state: dict, query: str, place: Place) -> None:
+        state.pop("place_approx", None)
         state.update(place_query=query, place=place.short_name, lat=place.latitude,
                      lon=place.longitude, tz=place.tz_name)
 
@@ -343,6 +373,7 @@ class Conversation:
     def _smart_intake(self, state: dict, text: str, deva: bool) -> Turn | str:
         """Natural AI conversation + code-checked details. Returns a reason string to use backup mode."""
         log_ = state.setdefault("intake_log", [])
+        was_asking_place = self._backup_step(state) == "place"   # before this message changes anything
         prompt = INTAKE_PROMPT.format(known=self._known(state, deva), missing=self._missing(state),
                                       today=self.today().isoformat())
         messages = [{"role": "system", "content": prompt}, *log_[-10:], {"role": "user", "content": text}]
@@ -388,18 +419,21 @@ class Conversation:
             if llm_time and any(_has_time_hint(u) for u in user_texts):
                 state.update(time=llm_time.isoformat(timespec="minutes"), time_unknown=False)
 
-        # --- place: must be found on the map
+        # --- place: found on the map, or (if it can't be found) approximate — never get stuck
+        intro: list[str] = []
         place_text = data.get("place")
         if isinstance(place_text, str) and place_text.strip() and place_text != state.get("place_query"):
-            try:
-                found = self._find_place([place_text.strip(), *P.place_candidates(text)])
-            except GeocoderUnavailable as exc:
-                return Turn([say("place_down", deva)], state, flags=["geocoder_down"], detail=str(exc))
-            if found:
-                self._set_place(state, place_text.strip(), found)
-            else:
+            outcome = self._place_or_approx(state, place_text.strip(), [place_text.strip(), *P.place_candidates(text)])
+            if outcome == "approx":
+                flags.append("intake:place_approx")
+                intro.append(say("place_approx", deva))
+            elif outcome == "ask_again":
                 flags.append("intake:place_not_found")
                 reply = say("place_not_found_soft", deva, place=place_text.strip())
+        elif was_asking_place and _says_unknown(text):
+            self._approx_place(state, None, deva)
+            flags.append("intake:place_approx")
+            intro.append(say("place_approx", deva))
 
         # --- early question to answer later
         q = data.get("question")
@@ -413,7 +447,9 @@ class Conversation:
         if self._complete(state):
             state["step"] = "chat"
             state.pop("intake_log", None)
-            return self._finish_intake(state, deva, flags, turn_meta)
+            done = self._finish_intake(state, deva, flags, turn_meta)
+            done.replies[:0] = intro
+            return done
 
         if not reply or g.check_output(reply):
             reply = self._ask_next(state, deva)
@@ -481,9 +517,14 @@ class Conversation:
         chart = compute_chart(date.fromisoformat(state["dob"]), birth_time,
                               state["lat"], state["lon"], state.get("tz", "Asia/Kolkata"))
         age = g.age_on(chart.birth_local.date(), self.today())
-        return format_facts(chart.to_dict(on=datetime.now(chart.birth_utc.tzinfo)),
-                            {"name": state.get("name"), "age": age},
-                            transits(chart.moon.rashi_index))
+        facts = chart.to_dict(on=datetime.now(chart.birth_utc.tzinfo))
+        approx = bool(state.get("place_approx"))
+        if approx:
+            facts["lagna"] = facts["lagna_lord"] = None
+            for p in facts["planets"]:
+                p["house"] = None
+        return format_facts(facts, {"name": state.get("name"), "age": age},
+                            transits(chart.moon.rashi_index), place_approx=approx)
 
     def _answer(self, state: dict, question: str) -> Turn:
         reply = self.brain.reply(question, self.facts_text(state), state.get("history", []),
@@ -522,6 +563,19 @@ CORRECTION = re.compile(
 _MONTH_WORDS = re.compile("|".join(sorted(map(re.escape, P._MONTH_LOOKUP), key=len, reverse=True)), re.IGNORECASE)
 _TIME_WORDS = re.compile(r"\d|sadhe|saadhe|साढ़े|sawa|सवा|paune|पौने|dedh|डेढ़|dhai|ढाई|baje|बजे|subah|सुबह|shaam|शाम|"
                          r"raat|रात|dopahar|दोपहर|noon|midnight", re.IGNORECASE)
+
+
+_FILLER = {"mujhe", "muje", "mujhko", "mujhko", "bhi", "sir", "ji", "guruji", "sach", "mein", "yaar", "toh", "to",
+           "मुझे", "भी", "जी", "गुरुजी", "तो", "सच", "में"}
+
+
+def _says_unknown(text: str) -> bool:
+    """True for 'pata nahi' / 'मुझे नहीं पता' — but not for 'varanasi zila pata nahi' (that names a place)."""
+    t = P.normalise(text).lower()
+    if not P._UNKNOWN.search(t) or any(c.isdigit() for c in t):
+        return False
+    rest = [w for w in P._UNKNOWN.sub(" ", t).replace("?", " ").split() if len(w) > 2 and w not in _FILLER]
+    return not rest
 
 
 def _has_date_hint(text: str) -> bool:
