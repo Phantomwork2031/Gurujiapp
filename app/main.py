@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse
 
 from app.admin.guruji_page import router as admin_guruji_router
 from app.admin.kundli_page import router as admin_kundli_router
+from app.admin.status_page import router as admin_status_router
 from app.config import get_settings
 
 settings = get_settings()
@@ -51,6 +52,7 @@ app = FastAPI(
 
 app.include_router(admin_kundli_router)
 app.include_router(admin_guruji_router)
+app.include_router(admin_status_router)
 
 # AGPL-3.0 requires offering the source code to everyone who uses the service.
 SOURCE_CODE_URL = "https://github.com/Phantomwork2031/Gurujiapp"
