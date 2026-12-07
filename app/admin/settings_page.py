@@ -60,13 +60,13 @@ async function save(changes) {
     const r = await fetch('/admin/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                               body: JSON.stringify(changes)});
     const d = await r.json();
-    if (r.ok && d.ok) { toast('✅ सेव हो गया'); return d.settings; }
-    toast('⚠️ ' + (d.message || 'सेव नहीं हुआ'));
-  } catch (_) { toast('⚠️ इंटरनेट चेक करें'); }
+    if (r.ok && d.ok) { toast('✅ Saved'); return d.settings; }
+    toast('⚠️ ' + (d.message || 'Not saved'));
+  } catch (_) { toast('⚠️ Check your internet'); }
   return null;
 }
 function paint(on) {
-  document.getElementById('botstate').textContent = on ? 'चालू — सबको जवाब मिल रहे हैं' : 'बंद — लोगों को "पूजा में हैं" दिख रहा है';
+  document.getElementById('botstate').textContent = on ? 'ON — everyone is getting replies' : 'OFF — people are told Guruji is at prayer';
 }
 document.getElementById('bot').onchange = async (e) => {
   const el = e.target; el.disabled = true;
@@ -86,11 +86,11 @@ paint(document.getElementById('bot').checked);
 </script>"""
 
 MESSAGES = {
-    "membership_price": "कीमत ₹1 से ₹1,00,000 के बीच रखें",
-    "membership_days": "दिन 1 से 365 के बीच रखें",
-    "free_questions": "मुफ़्त सवाल 0 से 20 के बीच रखें",
-    "bot_enabled": "चालू/बंद ठीक से नहीं आया",
-    "posting_enabled": "चालू/बंद ठीक से नहीं आया",
+    "membership_price": "Price must be between ₹1 and ₹1,00,000",
+    "membership_days": "Days must be between 1 and 365",
+    "free_questions": "Free questions must be between 0 and 20",
+    "bot_enabled": "On/off value was not valid",
+    "posting_enabled": "On/off value was not valid",
 }
 
 
@@ -107,37 +107,37 @@ def build_settings(svc) -> str:
     ai = [name for name, key in (("Google Gemini", env.gemini_api_key), ("Groq", env.groq_api_key),
                                  ("OpenRouter", env.openrouter_api_key)) if key]
     if env.llm_paid_mode:
-        ai.append("पेड AI (सदस्यों के लिए)")
+        ai.append("Paid AI (for members)")
     upi_ok = upi.valid_upi_id(svc.upi_id)
-    upi_line = (f'<code>{escape(svc.upi_id)}</code> · {"बिज़नेस (बटन से भुगतान)" if svc.merchant else "पर्सनल (QR से भुगतान)"}'
-                if upi_ok else '<span style="color:#b71c1c">सेट नहीं है — Render में <code>UPI_ID</code> डालें</span>')
+    upi_line = (f'<code>{escape(svc.upi_id)}</code> · {"business (pay button)" if svc.merchant else "personal (QR code)"}'
+                if upi_ok else '<span style="color:#b71c1c">not set — add <code>UPI_ID</code> on Render</span>')
     checked = "checked" if cfg["bot_enabled"] else ""
     body = f"""
-<div class="sec">गुरुजी</div>
-<div class="box sw"><div class="txt"><b>सबके लिए गुरुजी</b><span id="botstate"></span></div>
+<div class="sec">GURUJI</div>
+<div class="box sw"><div class="txt"><b>Guruji for everyone</b><span id="botstate"></span></div>
  <label class="tg"><input type="checkbox" id="bot" {checked}><i></i></label></div>
 
-<div class="sec">सदस्यता</div>
+<div class="sec">MEMBERSHIP</div>
 <form id="form"><div class="box">
- <div class="f"><label for="p">कीमत</label><div class="pre"><span>₹</span>
+ <div class="f"><label for="p">Price</label><div class="pre"><span>₹</span>
   <input id="p" name="membership_price" type="number" inputmode="numeric" min="1" max="100000" value="{cfg["membership_price"]}"></div>
-  <div class="h">नई कीमत नए भुगतानों पर लगेगी। (हर व्यक्ति को कुछ पैसे ऊपर-नीचे दिखते हैं ताकि भुगतान पहचान सकें)</div></div>
- <div class="f"><label for="d">कितने दिन की सदस्यता</label>
+  <div class="h">The new price applies to new payments. (Each person sees a few paise extra so you can tell payments apart.)</div></div>
+ <div class="f"><label for="d">Membership length (days)</label>
   <input id="d" name="membership_days" type="number" inputmode="numeric" min="1" max="365" value="{cfg["membership_days"]}"></div>
- <div class="f"><label for="q">मुफ़्त सवाल</label>
+ <div class="f"><label for="q">Free questions</label>
   <input id="q" name="free_questions" type="number" inputmode="numeric" min="0" max="20" value="{cfg["free_questions"]}">
-  <div class="h">कुंडली बनने के बाद कितने सवालों के जवाब मुफ़्त मिलें</div></div>
-</div><button class="save">सेव करें</button></form>
+  <div class="h">How many questions are answered free after the kundli is made</div></div>
+</div><button class="save">Save</button></form>
 
-<div class="sec">जानकारी (ये Render में बदलती हैं)</div>
+<div class="sec">INFO (CHANGED ON RENDER)</div>
 <div class="box info">
  <div><span class="k">UPI:</span> {upi_line}</div>
- <div><span class="k">AI सेवाएँ:</span> {escape(", ".join(ai)) if ai else '<span style="color:#b71c1c">कोई नहीं</span>'}</div>
- <div><span class="k">रोज़ की पोस्ट:</span> जल्द आ रही है</div>
+ <div><span class="k">AI services:</span> {escape(", ".join(ai)) if ai else '<span style="color:#b71c1c">none</span>'}</div>
+ <div><span class="k">Daily posts:</span> coming soon</div>
 </div>
-<a class="logout" href="/admin/logout">🚪 लॉगआउट</a>
+<a class="logout" href="/admin/logout">🚪 Log out</a>
 <div class="toast" id="toast"></div>{SCRIPT}"""
-    return page("सेटिंग", "<b>⚙️ सेटिंग</b>", body, "settings", svc.store, EXTRA)
+    return page("Settings", "<b>⚙️ Settings</b>", body, "settings", svc.store, EXTRA)
 
 
 @router.get("", response_class=HTMLResponse)
@@ -155,5 +155,5 @@ async def save_settings(request: Request) -> dict:
         raise HTTPException(400, "Send a JSON object")
     settings, problems = await run_in_threadpool(_svc(request).save_settings, body)
     if problems:
-        return {"ok": False, "message": MESSAGES.get(problems[0], "कुछ गलत है"), "problems": problems}
+        return {"ok": False, "message": MESSAGES.get(problems[0], "Something is not right"), "problems": problems}
     return {"ok": True, "settings": settings}

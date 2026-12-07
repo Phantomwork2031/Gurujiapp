@@ -13,14 +13,13 @@ from fastapi.responses import HTMLResponse
 
 from app.admin.auth import require_admin
 from app.kundli import GeocoderUnavailable, PlaceNotFound, make_kundli
-from app.kundli.constants import PLANET_HINDI
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
 PAGE = """<!doctype html>
-<html lang="hi"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>कुंडली जाँच — AI Guruji</title>
+<title>Kundli check — AI Guruji</title>
 <style>
  body {{ font-family: system-ui, "Noto Sans Devanagari", sans-serif; margin: 0; background: #f4efe6; color: #222; }}
  header {{ background: #075e54; color: #fff; padding: 14px 16px; font-size: 18px; }}
@@ -36,13 +35,13 @@ PAGE = """<!doctype html>
  .err {{ background: #ffe1e1; }}
  small {{ color: #666; }}
 </style></head><body>
-<header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a>🔮 कुंडली जाँच (सिर्फ़ आपके लिए)</header>
+<header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a>🔮 Kundli check (owner only)</header>
 <main>
 <form method="get">
- <label>जन्म तिथि <small>(जैसे 15-08-1990)</small><input name="date" value="{date}" required></label>
- <label>जन्म समय <small>(जैसे 06:30 या 6:30 PM — पता न हो तो खाली छोड़ें)</small><input name="time" value="{time}"></label>
- <label>जन्म स्थान <small>(जैसे Varanasi)</small><input name="place" value="{place}" required></label>
- <button type="submit">कुंडली बनाओ</button>
+ <label>Birth date <small>(e.g. 15-08-1990)</small><input name="date" value="{date}" required></label>
+ <label>Birth time <small>(e.g. 06:30 or 6:30 PM — leave empty if unknown)</small><input name="time" value="{time}"></label>
+ <label>Birth place <small>(e.g. Varanasi)</small><input name="place" value="{place}" required></label>
+ <button type="submit">Make kundli</button>
 </form>
 {result}
 </main></body></html>"""
@@ -52,9 +51,9 @@ def _render_result(date_text: str, time_text: str, place_text: str) -> str:
     try:
         chart, place = make_kundli(date_text, time_text or None, place_text)
     except PlaceNotFound:
-        return '<div class="box err">यह जगह नहीं मिली। ज़िले या शहर का नाम लिखकर देखें।</div>'
+        return '<div class="box err">Place not found. Try the district or city name.</div>'
     except GeocoderUnavailable as exc:
-        return f'<div class="box err">जगह खोजने वाली सेवा अभी उपलब्ध नहीं: {escape(str(exc))}</div>'
+        return f'<div class="box err">The place-search service is not available right now: {escape(str(exc))}</div>'
     except ValueError as exc:
         return f'<div class="box err">{escape(str(exc))}</div>'
 
@@ -62,23 +61,23 @@ def _render_result(date_text: str, time_text: str, place_text: str) -> str:
     cd = f["current_dasha"]
     lagna = f["lagna"]
     rows = "".join(
-        f"<tr><td>{PLANET_HINDI[p['name']]}</td><td>{p['rashi_hi']}</td><td>{p['degree']}</td>"
-        f"<td>{p['nakshatra_hi']} ({p['pada']})</td><td>{p['house'] or '—'}</td>"
-        f"<td>{'वक्री' if p['retrograde'] else ''}</td></tr>"
+        f"<tr><td>{p['name']}</td><td>{p['rashi']}</td><td>{p['degree']}</td>"
+        f"<td>{p['nakshatra']} ({p['pada']})</td><td>{p['house'] or '—'}</td>"
+        f"<td>{'retrograde' if p['retrograde'] else ''}</td></tr>"
         for p in f["planets"]
     )
     warnings = "".join(f"<div>⚠️ {escape(w)}</div>" for w in f["warnings"])
     return f"""
 <div class="box">
- <b>स्थान:</b> {escape(place.display_name)}<br>
- <small>{place.latitude:.4f}, {place.longitude:.4f} · {escape(place.tz_name)} · अयनांश (लाहिड़ी) {f['ayanamsa_lahiri']}°</small><br>
- <b>लग्न:</b> {(lagna['rashi_hi'] + ' ' + lagna['degree']) if lagna else 'समय के बिना नहीं'}<br>
- <b>राशि:</b> {f['moon_rashi_hi']} &nbsp; <b>नक्षत्र:</b> {f['nakshatra_hi']} (चरण {f['nakshatra_pada']})<br>
- <b>अभी की दशा:</b> {PLANET_HINDI[cd['mahadasha']]} महादशा ({cd['md_start']} से {cd['md_end']}),
- {PLANET_HINDI[cd['antardasha']]} अंतर्दशा ({cd['ad_start']} से {cd['ad_end']})
+ <b>Place:</b> {escape(place.display_name)}<br>
+ <small>{place.latitude:.4f}, {place.longitude:.4f} · {escape(place.tz_name)} · Ayanamsa (Lahiri) {f['ayanamsa_lahiri']}°</small><br>
+ <b>Ascendant (Lagna):</b> {(lagna['rashi'] + ' ' + lagna['degree']) if lagna else 'needs birth time'}<br>
+ <b>Moon sign (Rashi):</b> {f['moon_rashi']} &nbsp; <b>Nakshatra:</b> {f['nakshatra']} (pada {f['nakshatra_pada']})<br>
+ <b>Current dasha:</b> {cd['mahadasha']} mahadasha ({cd['md_start']} to {cd['md_end']}),
+ {cd['antardasha']} antardasha ({cd['ad_start']} to {cd['ad_end']})
  {warnings}
 </div>
-<table><tr><th>ग्रह</th><th>राशि</th><th>अंश</th><th>नक्षत्र (चरण)</th><th>भाव</th><th></th></tr>{rows}</table>"""
+<table><tr><th>Planet</th><th>Sign</th><th>Degree</th><th>Nakshatra (pada)</th><th>House</th><th></th></tr>{rows}</table>"""
 
 
 @router.get("/kundli", response_class=HTMLResponse)

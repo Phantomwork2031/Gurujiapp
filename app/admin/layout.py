@@ -10,11 +10,11 @@ from html import escape
 from app.admin.chats_page import STYLE
 
 TABS = [
-    ("home", "/admin", "🏠", "होम"),
-    ("chats", "/admin/chats", "💬", "बातचीत"),
-    ("payments", "/admin/payments", "💰", "भुगतान"),
-    ("alerts", "/admin/alerts", "⚠️", "अलर्ट"),
-    ("settings", "/admin/settings", "⚙️", "सेटिंग"),
+    ("home", "/admin", "🏠", "Home"),
+    ("chats", "/admin/chats", "💬", "Chats"),
+    ("payments", "/admin/payments", "💰", "Payments"),
+    ("alerts", "/admin/alerts", "⚠️", "Alerts"),
+    ("settings", "/admin/settings", "⚙️", "Settings"),
 ]
 
 NAV_STYLE = """<style>
@@ -77,7 +77,7 @@ def badge_counts(store) -> dict:
 
 def page(title: str, header: str, body: str, active: str, store=None, extra_head: str = "") -> str:
     counts = badge_counts(store) if store is not None else {}
-    return (f'<!doctype html><html lang="hi"><head>{STYLE}{NAV_STYLE}{extra_head}<title>{escape(title)}</title></head>'
+    return (f'<!doctype html><html lang="en"><head>{STYLE}{NAV_STYLE}{extra_head}<title>{escape(title)}</title></head>'
             f'<body class="tabs"><header>{header}</header>{body}{nav(active, counts)}</body></html>')
 
 

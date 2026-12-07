@@ -43,16 +43,16 @@ def _svc(request: Request):
 
 def _card(p: dict, waiting: bool) -> str:
     utr = f'<div class="small">UTR: <b>{escape(p["utr"])}</b></div>' if p.get("utr") else ""
-    when = (f'भेजने की बात कही: {_when(p["claimed_at"])}' if p.get("claimed_at")
-            else f'कार्ड दिखाया: {_when(p["created_at"])} (अभी "भेज दिया" नहीं दबाया)')
+    when = (f'Says paid: {_when(p["claimed_at"])}' if p.get("claimed_at")
+            else f'Card shown: {_when(p["created_at"])} (has not tapped "I have paid" yet)')
     return f"""<div class="pay">
  <div class="amt">₹{rupees(p["amount_paise"])}</div>
- <div class="who"><a href="/admin/chats/{p["user_id"]}">{escape(p.get("name") or "नया व्यक्ति")} #{p["user_id"]}</a>
-   · {p["days"]} दिन</div>
+ <div class="who"><a href="/admin/chats/{p["user_id"]}">{escape(p.get("name") or "New person")} #{p["user_id"]}</a>
+   · {p["days"]} days</div>
  <div class="small">{when}</div>{utr}
  <div class="row2">
-   <button class="btn ok" onclick="act({p["id"]}, 'approve', '{rupees(p["amount_paise"])}')">✅ पैसा मिल गया — Approve</button>
-   <button class="btn no" onclick="act({p["id"]}, 'reject', '{rupees(p["amount_paise"])}')">❌ नहीं मिला</button>
+   <button class="btn ok" onclick="act({p["id"]}, 'approve', '{rupees(p["amount_paise"])}')">✅ Received — Approve</button>
+   <button class="btn no" onclick="act({p["id"]}, 'reject', '{rupees(p["amount_paise"])}')">❌ Not received</button>
  </div></div>""" if waiting else ""
 
 
@@ -62,28 +62,28 @@ def payments_page(request: Request) -> str:
     claimed = store.payments(("claimed",))
     pending = store.payments(("pending",), limit=30)
     done = store.payments(("approved", "rejected"), limit=30)
-    claimed_html = "".join(_card(p, True) for p in claimed) or '<div class="empty">अभी कोई भुगतान जाँचना बाकी नहीं 🙏</div>'
+    claimed_html = "".join(_card(p, True) for p in claimed) or '<div class="empty">No payments to check right now 🙏</div>'
     pending_html = "".join(_card(p, True) for p in pending) or '<div class="empty">—</div>'
     done_html = "".join(
         f'<div class="done"><span>{"✅" if p["status"] == "approved" else "❌"} ₹{rupees(p["amount_paise"])} · '
         f'{escape(p.get("name") or "")} #{p["user_id"]}</span><span class="small">{_when(p.get("decided_at"))}</span></div>'
         for p in done) or '<div class="empty">—</div>'
     approved_total = sum(p["amount_paise"] for p in done if p["status"] == "approved")
-    body = f"""<div class="tip">अपने बैंक/UPI ऐप में <b>ठीक यही रकम</b> (पैसे समेत) ढूँढिए। मिल जाए तभी Approve दबाएँ —
- सिर्फ़ स्क्रीनशॉट देखकर कभी नहीं।</div>
-<div class="h">"मैंने भेज दिया" दबाया — जाँचें</div>{claimed_html}
-<div class="h">कार्ड देखा, पर "भेज दिया" नहीं दबाया</div>{pending_html}
-<div class="h">हाल के फ़ैसले · Approve कुल: ₹{rupees(approved_total)}</div>{done_html}
+    body = f"""<div class="tip">Find <b>this exact amount</b> (including paise) in your bank/UPI app. Tap Approve only once you see it —
+ never from a screenshot alone.</div>
+<div class="h">Tapped "I have paid" — check these</div>{claimed_html}
+<div class="h">Saw the card but has not tapped "I have paid"</div>{pending_html}
+<div class="h">Recent decisions · approved total: ₹{rupees(approved_total)}</div>{done_html}
 <script>
  async function act(id, kind, amt) {{
-   const q = kind === 'approve' ? `₹${{amt}} आपके खाते में आ गया? Approve करें?` : `₹${{amt}} नहीं मिला — Reject करें?`;
+   const q = kind === 'approve' ? `Did ₹${{amt}} reach your account? Approve?` : `₹${{amt}} not received — Reject?`;
    if (!confirm(q)) return;
    const r = await fetch(`/admin/payments/${{id}}/${{kind}}`, {{ method: 'POST' }});
-   if (r.ok) location.reload(); else alert('नहीं हो पाया: ' + r.status);
+   if (r.ok) location.reload(); else alert('Failed: ' + r.status);
  }}
  setTimeout(() => location.reload(), 30000);
 </script>"""
-    return page("भुगतान", f"<b>💰 भुगतान ({len(claimed)} जाँचने हैं)</b>", body, "payments", store, EXTRA_STYLE)
+    return page("Payments", f"<b>💰 Payments ({len(claimed)} to check)</b>", body, "payments", store, EXTRA_STYLE)
 
 
 @router.post("/{payment_id}/{kind}")

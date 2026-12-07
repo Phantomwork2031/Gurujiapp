@@ -48,7 +48,7 @@ def page() -> str:
 PAGE = """<!doctype html>
 <html lang="hi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>गुरुजी (टेस्ट)</title>
+<title>Guruji (test)</title>
 <style>
  * { box-sizing: border-box; }
  body { margin: 0; font-family: system-ui, "Noto Sans Devanagari", sans-serif; background: #efeae2; height: 100vh; display: flex; flex-direction: column; }
@@ -71,10 +71,10 @@ PAGE = """<!doctype html>
  footer button { width: 50px; height: 50px; border-radius: 50%; border: 0; background: #00a884; color: #fff; font-size: 22px; }
  details { font-size: 12px; color: #555; }
 </style></head><body>
-<header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a><div class="av">🙏</div><div class="grow"><b>गुरुजी</b><small>online · टेस्ट पेज (सिर्फ़ आपके लिए)</small></div>
-<button id="reset" type="button">🔄 नई बातचीत</button></header>
+<header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a><div class="av">🙏</div><div class="grow"><b>Guruji</b><small>online · test page (owner only)</small></div>
+<button id="reset" type="button">🔄 New chat</button></header>
 <div id="chat"><div class="msg gj">__WELCOME__</div></div>
-<footer><input id="text" placeholder="संदेश लिखें…" autocomplete="off"><button id="send">➤</button></footer>
+<footer><input id="text" placeholder="Type a message…" autocomplete="off"><button id="send">➤</button></footer>
 <script>
 const chat = document.getElementById('chat'), text = document.getElementById('text');
 let state = {step: 'name', history: []}, busy = false;
@@ -83,7 +83,7 @@ function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&l
 async function send() {
   const msg = text.value.trim(); if (!msg || busy) return;
   busy = true; text.value = ''; add('msg me', esc(msg));
-  const typing = add('typing', 'गुरुजी लिख रहे हैं…');
+  const typing = add('typing', 'Guruji is typing…');
   try {
     const r = await fetch('/admin/guruji/api', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ state, message: msg }) });
@@ -93,13 +93,13 @@ async function send() {
     const parts = [`step: ${state.step}`];
     if (d.provider) parts.push(`${d.provider} · ${d.model} · ${d.seconds}s · ${d.tokens} tokens`);
     if (d.flags.length) parts.push('⚑ ' + d.flags.join(', '));
-    if (d.detail) parts.push('कारण: ' + d.detail);
+    if (d.detail) parts.push('Reason: ' + d.detail);
     d.replies.forEach((rep, i) => {
       const meta = i === d.replies.length - 1 ? `<div class="meta">${esc(parts.join(' · '))}</div>` : '';
       add('msg gj', esc(rep) + meta);
     });
-    if (d.pause_chat) add('warn', '⚠️ यह चैट रोकी गई — असली ऐप में आपको अलर्ट मिलेगा और गुरुजी चुप रहेंगे');
-  } catch (e) { typing.remove(); add('warn', 'नेटवर्क की दिक्कत — दोबारा भेजें'); }
+    if (d.pause_chat) add('warn', '⚠️ This chat was paused — in the real app you would get an alert and Guruji would stay silent');
+  } catch (e) { typing.remove(); add('warn', 'Network problem — send again'); }
   finally { busy = false; }
 }
 document.getElementById('send').onclick = send;

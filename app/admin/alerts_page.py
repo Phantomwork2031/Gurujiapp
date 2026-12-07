@@ -21,12 +21,12 @@ from app.db.store import now
 router = APIRouter(prefix="/admin/alerts", dependencies=[Depends(require_admin)])
 
 KINDS = {
-    "crisis": ("🆘", "किसी को मदद चाहिए", "b-red",
-               "बातचीत रुकी हुई है। इन्हें हेल्पलाइन बताई गई है। बातचीत खोलकर खुद लिखें, फिर ठीक लगे तो चालू करें।"),
-    "refund": ("↩️", "पैसे वापस माँगे", "b-amber",
-               "बातचीत खोलकर बात करें। लौटाना हो तो अपने UPI ऐप से भेजें, फिर सदस्यता हटा दें।"),
-    "guardrail": ("🛡️", "सुरक्षा जाँच", "b-amber", "गुरुजी ने कुछ संवेदनशील बात सँभाली — एक बार पढ़ लें।"),
-    "payment": ("💰", "भुगतान", "b-green", "भुगतान पेज पर जाँचें।"),
+    "crisis": ("🆘", "Someone needs help", "b-red",
+               "Chat is paused and they were given the helpline. Open the chat and write to them yourself; resume when it feels right."),
+    "refund": ("↩️", "Refund requested", "b-amber",
+               "Open the chat and talk to them. To refund, send the money from your UPI app, then remove the membership."),
+    "guardrail": ("🛡️", "Safety check", "b-amber", "Guruji handled something sensitive — please read it once."),
+    "payment": ("💰", "Payment", "b-green", "Check it on the Payments tab."),
 }
 
 EXTRA = """<style>
@@ -50,7 +50,7 @@ async function resolveAlert(id, btn) {
   const r = await fetch('/admin/alerts/' + id + '/resolve', {method: 'POST'});
   if (r.ok) { const card = btn.closest('.al'); card.style.transition = 'opacity .3s'; card.style.opacity = 0;
               setTimeout(() => card.remove(), 300); }
-  else { btn.disabled = false; btn.textContent = 'फिर से दबाएँ'; }
+  else { btn.disabled = false; btn.textContent = 'Try again'; }
 }
 </script>"""
 
@@ -64,14 +64,14 @@ def _svc(request: Request):
 
 def _card(a: dict) -> str:
     icon, label, _cls, hint = KINDS.get(a["kind"], ("⚠️", a["kind"], "b-grey", ""))
-    who = (f'<div class="who">👤 <a href="/admin/chats/{a["user_id"]}">{escape(a.get("name") or "नया व्यक्ति")}'
+    who = (f'<div class="who">👤 <a href="/admin/chats/{a["user_id"]}">{escape(a.get("name") or "New person")}'
            f' #{a["user_id"]}</a></div>') if a.get("user_id") else ""
     detail = f'<div class="d">{escape(a["detail"])}</div>' if a.get("detail") else ""
     acts = ""
     if a["user_id"]:
-        acts += f'<a class="open" href="/admin/chats/{a["user_id"]}">💬 बातचीत खोलें</a>'
+        acts += f'<a class="open" href="/admin/chats/{a["user_id"]}">💬 Open chat</a>'
     if not a.get("resolved"):
-        acts += f'<button class="done" onclick="resolveAlert({a["id"]}, this)">✓ देख लिया</button>'
+        acts += f'<button class="done" onclick="resolveAlert({a["id"]}, this)">✓ Done</button>'
     cls = "al" + (" crisis" if a["kind"] == "crisis" else "") + (" resolved" if a.get("resolved") else "")
     return (f'<div class="{cls}"><div class="t">{icon} {label}<span class="when">{_when(a["created_at"])}</span></div>'
             f'{who}{detail}<div class="hint">{hint}</div><div class="acts">{acts}</div></div>')
@@ -86,16 +86,16 @@ def build_alerts(svc, show_all: bool) -> str:
              if p.get("claimed_at") and now() - p["claimed_at"] > timedelta(hours=2)]
     parts = []
     if stale:
-        parts.append(f'<a class="todo red" href="/admin/payments">💰 {len(stale)} भुगतान 2 घंटे से ज़्यादा से इंतज़ार में'
+        parts.append(f'<a class="todo red" href="/admin/payments">💰 {len(stale)} payment(s) waiting over 2 hours'
                      f' ({", ".join(rupees_text(p["amount_paise"]) for p in stale[:4])})<b>→</b></a>')
     if rows:
         parts.append("".join(_card(a) for a in rows))
     elif not stale:
-        parts.append('<div class="ok">✅ कोई अलर्ट नहीं — सब ठीक है</div>')
-    parts.append('<a class="toggle" href="/admin/alerts">सिर्फ़ खुले अलर्ट दिखाएँ</a>' if show_all
-                 else '<a class="toggle" href="/admin/alerts?all=1">पुराने अलर्ट भी दिखाएँ</a>')
+        parts.append('<div class="ok">✅ No alerts — all good</div>')
+    parts.append('<a class="toggle" href="/admin/alerts">Show open alerts only</a>' if show_all
+                 else '<a class="toggle" href="/admin/alerts?all=1">Show old alerts too</a>')
     open_count = sum(1 for a in rows if not a.get("resolved"))
-    return page("अलर्ट", f"<b>⚠️ अलर्ट ({open_count})</b>", "".join(parts), "alerts", store, EXTRA)
+    return page("Alerts", f"<b>⚠️ Alerts ({open_count})</b>", "".join(parts), "alerts", store, EXTRA)
 
 
 @router.get("", response_class=HTMLResponse)

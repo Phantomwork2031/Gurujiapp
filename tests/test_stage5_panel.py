@@ -149,7 +149,7 @@ def test_browser_is_sent_to_login_then_back(client):
     r = client.get("/admin/alerts", headers=HTML, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/admin/login?next=/admin/alerts"
     page = client.get("/admin/login?next=/admin/alerts").text
-    assert "पासवर्ड" in page and '"/admin/alerts"' in page
+    assert "Password" in page and '"/admin/alerts"' in page
     assert client.post("/admin/login", json={"username": "admin", "password": "nope"}).status_code == 401
     r = client.post("/admin/login", json={"username": "admin", "password": PW, "next": "/admin/alerts"})
     assert r.status_code == 200 and r.json()["next"] == "/admin/alerts"
@@ -181,12 +181,12 @@ def _login(client):
 def test_home_page_numbers_and_todo(client):
     _login(client)
     page = client.get("/admin/").text
-    assert "सब ठीक है" in page and "नियंत्रण" in page and 'class="tabbar"' in page
+    assert "All good" in page and "Guruji Admin" in page and 'class="tabbar"' in page
     _, user, r = hit_paywall(client.svc)
     client.svc.claim_payment(user, r["messages"][-1]["data"]["payment_id"])
     client.svc.store.add_alert(user["id"], "crisis", "x")
     page = client.get("/admin").text
-    assert "भुगतान जाँचने हैं" in page and "मदद चाहिए" in page
+    assert "Payments to check" in page and "needs help" in page
     assert "fake" in page                                # AI usage table (provider of the test router)
     assert '<span class="dot">1</span>' in page          # tab bar badge
 
@@ -196,10 +196,10 @@ def test_alerts_page_and_resolve(client):
     _, user = ready_user(client.svc)
     client.svc.send(user, "refund do")
     page = client.get("/admin/alerts").text
-    assert "पैसे वापस माँगे" in page and "Ramesh" in page and "refund do" in page
+    assert "Refund requested" in page and "Ramesh" in page and "refund do" in page
     alert_id = client.svc.store.alerts(user["id"])[0]["id"]
     assert client.post(f"/admin/alerts/{alert_id}/resolve").json()["ok"]
-    assert "कोई अलर्ट नहीं" in client.get("/admin/alerts").text
+    assert "No alerts" in client.get("/admin/alerts").text
     assert "refund do" in client.get("/admin/alerts?all=1").text
 
 
@@ -209,7 +209,7 @@ def test_alerts_page_shows_stale_payments(client):
     pid = r["messages"][-1]["data"]["payment_id"]
     client.svc.claim_payment(user, pid)
     client.svc.store.update_payment(pid, claimed_at=now() - timedelta(hours=3))
-    assert "2 घंटे से ज़्यादा" in client.get("/admin/alerts").text
+    assert "waiting over 2 hours" in client.get("/admin/alerts").text
 
 
 def test_settings_page_save_and_switch(client):
@@ -222,7 +222,7 @@ def test_settings_page_save_and_switch(client):
                                              "free_questions": "1"}).json()
     assert r["ok"] and r["settings"]["membership_price"] == 249 and client.svc.price == 249
     assert client.post("/admin/settings", json={"bot_enabled": False}).json()["ok"]
-    assert "गुरुजी अभी <b>बंद</b>" in client.get("/admin").text
+    assert "Guruji is <b>OFF</b>" in client.get("/admin").text
     assert client.post("/admin/settings", content=b"[1]", headers={"content-type": "application/json"}).status_code == 400
 
 

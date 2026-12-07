@@ -181,7 +181,7 @@ def test_admin_kundli_page_requires_password(monkeypatch):
     assert client.get(url, auth=("admin", "wrong")).status_code == 401
     r = client.get(url, auth=("admin", "correct-horse-battery"))
     assert r.status_code == 200
-    assert "कर्क" in r.text and "मकर" in r.text      # lagna Cancer, rashi Capricorn
+    assert "Cancer" in r.text and "Capricorn" in r.text      # lagna Cancer, rashi Capricorn
     get_settings.cache_clear()
 
 

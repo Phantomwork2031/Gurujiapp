@@ -59,7 +59,7 @@ def test_status_connected(monkeypatch):
     import psycopg
     monkeypatch.setattr(psycopg, "connect", lambda dsn, connect_timeout=10: FakeConn())
     page = client.get("/admin/status", auth=auth).text
-    assert "जुड़ गया" in page and "17.4" in page
+    assert "Connected" in page and "17.4" in page
     assert "[YOUR-PASSWORD]" not in page and ":pw@" not in page   # address/password never shown
 
 
@@ -71,7 +71,7 @@ def test_status_explains_bad_password(monkeypatch):
     def boom(dsn, connect_timeout=10):
         raise psycopg.OperationalError('FATAL: password authentication failed for user "postgres"')
     monkeypatch.setattr(psycopg, "connect", boom)
-    assert "पासवर्ड ग़लत" in client.get("/admin/status", auth=auth).text
+    assert "Wrong password" in client.get("/admin/status", auth=auth).text
 
 
 def test_status_hints_missing_project_ref(monkeypatch):

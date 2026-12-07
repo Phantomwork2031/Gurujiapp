@@ -274,7 +274,7 @@ def test_admin_chats_and_takeover(client):
     assert "Ramesh" in listing
     uid = client.svc.user_for(token)["id"]
     page = client.get(f"/admin/chats/{uid}", auth=auth).text
-    assert "गुरुजी रोकें" in page
+    assert "Pause Guruji" in page
     assert client.post(f"/admin/chats/{uid}/action", auth=auth, json={"kind": "reply", "text": "मैं हूँ 🙏"}).json()["ok"]
     assert client.svc.store.user(uid)["paused"]
     polled = client.get("/api/poll?after=0", headers={"X-Guruji-Token": token}).json()["messages"]

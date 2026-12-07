@@ -17,8 +17,8 @@ from app.db.store import now
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
-PROVIDER_NAMES = {"gemini": "Google Gemini", "groq": "Groq", "openrouter": "OpenRouter", "paid": "पेड AI"}
-DAY_NAMES = ["सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "रवि"]
+PROVIDER_NAMES = {"gemini": "Google Gemini", "groq": "Groq", "openrouter": "OpenRouter", "paid": "Paid AI"}
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
 def _svc(request: Request):
@@ -54,40 +54,40 @@ def build_home(svc) -> str:
 
     parts = []
     if not cfg["bot_enabled"]:
-        parts.append('<a class="off" href="/admin/settings">🔴 गुरुजी अभी <b>बंद</b> हैं — लोगों को "पूजा में हैं" दिख रहा है।'
-                     ' चालू करने के लिए यहाँ दबाएँ</a>')
+        parts.append('<a class="off" href="/admin/settings">🔴 Guruji is <b>OFF</b> — people are told he is at prayer.'
+                     ' Tap here to switch him on</a>')
 
     # ---- needs attention
     todo = []
     if crisis:
-        todo.append(f'<a class="todo red" href="/admin/alerts">🆘 किसी को मदद चाहिए — तुरंत देखें<b>{len(crisis)}</b></a>')
+        todo.append(f'<a class="todo red" href="/admin/alerts">🆘 Someone needs help — check now<b>{len(crisis)}</b></a>')
     if claimed:
         cls = "todo red" if stale else "todo hot"
-        extra = f" ({len(stale)} दो घंटे से ज़्यादा से)" if stale else ""
-        todo.append(f'<a class="{cls}" href="/admin/payments">💰 भुगतान जाँचने हैं{extra}<b>{len(claimed)}</b></a>')
+        extra = f" ({len(stale)} waiting over 2 hours)" if stale else ""
+        todo.append(f'<a class="{cls}" href="/admin/payments">💰 Payments to check{extra}<b>{len(claimed)}</b></a>')
     if other_alerts:
-        todo.append(f'<a class="todo hot" href="/admin/alerts">⚠️ अलर्ट देखने हैं<b>{len(other_alerts)}</b></a>')
+        todo.append(f'<a class="todo hot" href="/admin/alerts">⚠️ Alerts to review<b>{len(other_alerts)}</b></a>')
     if s["paused_chats"]:
-        todo.append(f'<a class="todo" href="/admin/chats">⏸ रुकी हुई बातचीत<b>{s["paused_chats"]}</b></a>')
+        todo.append(f'<a class="todo" href="/admin/chats">⏸ Paused chats<b>{s["paused_chats"]}</b></a>')
     if queued:
-        todo.append(f'<a class="todo" href="/admin/chats">🕓 जवाब बाकी (अपने-आप जाएँगे)<b>{queued}</b></a>')
-    parts.append('<div class="sec">ध्यान दें</div>')
-    parts.append("".join(todo) if todo else '<div class="ok">✅ सब ठीक है — अभी कुछ करने को नहीं है</div>')
+        todo.append(f'<a class="todo" href="/admin/chats">🕓 Replies pending (will send automatically)<b>{queued}</b></a>')
+    parts.append('<div class="sec">NEEDS ATTENTION</div>')
+    parts.append("".join(todo) if todo else '<div class="ok">✅ All good — nothing to do right now</div>')
 
     # ---- numbers
     def tiles(label: str, last: int) -> str:
         return (f'<div class="sec">{label}</div><div class="tiles">'
-                f'<div class="tile"><div class="n">{_num(_sum(days, "new_users", last))}</div><div class="l">नए लोग</div></div>'
-                f'<div class="tile"><div class="n">{_num(_sum(days, "ai_replies", last))}</div><div class="l">गुरुजी के जवाब</div></div>'
-                f'<div class="tile"><div class="n">{rupees_text(_sum(days, "revenue_paise", last))}</div><div class="l">कमाई</div></div>'
+                f'<div class="tile"><div class="n">{_num(_sum(days, "new_users", last))}</div><div class="l">New people</div></div>'
+                f'<div class="tile"><div class="n">{_num(_sum(days, "ai_replies", last))}</div><div class="l">Guruji replies</div></div>'
+                f'<div class="tile"><div class="n">{rupees_text(_sum(days, "revenue_paise", last))}</div><div class="l">Earned</div></div>'
                 '</div>')
-    parts.append(tiles("आज", 1))
-    parts.append(tiles("पिछले 7 दिन", 7))
-    parts.append(tiles("पिछले 30 दिन", 30))
-    parts.append('<div class="sec">कुल</div><div class="tiles">'
-                 f'<div class="tile"><div class="n">{_num(s["users_total"])}</div><div class="l">सभी लोग</div></div>'
-                 f'<div class="tile"><div class="n">{_num(s["members_active"])}</div><div class="l">⭐ सदस्य अभी</div></div>'
-                 f'<div class="tile"><div class="n">{rupees_text(s["revenue_total_paise"])}</div><div class="l">कुल कमाई</div></div>'
+    parts.append(tiles("TODAY", 1))
+    parts.append(tiles("LAST 7 DAYS", 7))
+    parts.append(tiles("LAST 30 DAYS", 30))
+    parts.append('<div class="sec">ALL TIME</div><div class="tiles">'
+                 f'<div class="tile"><div class="n">{_num(s["users_total"])}</div><div class="l">All people</div></div>'
+                 f'<div class="tile"><div class="n">{_num(s["members_active"])}</div><div class="l">⭐ Active members</div></div>'
+                 f'<div class="tile"><div class="n">{rupees_text(s["revenue_total_paise"])}</div><div class="l">Total earned</div></div>'
                  '</div>')
 
     # ---- last 14 days
@@ -101,24 +101,24 @@ def build_home(svc) -> str:
                     f'<td><div class="bar-bg"><div class="bar-fg" style="width:{width}%"></div></div>'
                     f'<span style="font-size:11.5px;color:#667781">{d["ai_replies"]}</span></td>'
                     f'<td>{rupees_text(d["revenue_paise"]) if d["revenue_paise"] else "–"}</td></tr>')
-    parts.append('<div class="sec">पिछले 14 दिन</div><table class="days"><tr><th>दिन</th><th>नए</th>'
-                 '<th style="width:45%">गुरुजी के जवाब</th><th>कमाई</th></tr>' + "".join(rows) + "</table>")
+    parts.append('<div class="sec">LAST 14 DAYS</div><table class="days"><tr><th>Day</th><th>New</th>'
+                 '<th style="width:45%">Guruji replies</th><th>Earned</th></tr>' + "".join(rows) + "</table>")
 
     # ---- AI usage
     prov = s["providers"]
     if prov:
         rows = "".join(f'<tr><td>{escape(PROVIDER_NAMES.get(p["provider"], p["provider"]))}</td>'
                        f'<td>{_num(p["replies"])}</td><td>{_num(p["tokens"])}</td></tr>' for p in prov)
-        parts.append('<div class="sec">AI का इस्तेमाल (30 दिन)</div>'
-                     '<table class="days"><tr><th>सेवा</th><th>जवाब</th><th>टोकन</th></tr>' + rows + "</table>")
+        parts.append('<div class="sec">AI USAGE (30 DAYS)</div>'
+                     '<table class="days"><tr><th>Service</th><th>Replies</th><th>Tokens</th></tr>' + rows + "</table>")
 
     # ---- tools
-    parts.append('<div class="sec">औज़ार</div><div class="links">'
-                 '<a href="/admin/guruji">🧪 गुरुजी से टेस्ट बात</a><a href="/admin/kundli">🪐 कुंडली जाँच</a>'
-                 '<a href="/admin/status">🩺 सिस्टम जाँच</a><a href="/" target="_blank">🌐 चैट वेबसाइट</a></div>')
+    parts.append('<div class="sec">TOOLS</div><div class="links">'
+                 '<a href="/admin/guruji">🧪 Test chat</a><a href="/admin/kundli">🪐 Kundli check</a>'
+                 '<a href="/admin/status">🩺 System check</a><a href="/" target="_blank">🌐 Chat website</a></div>')
 
-    header = '<b>🙏 गुरुजी नियंत्रण</b><a class="out" href="/admin/logout">लॉगआउट</a>'
-    return page("गुरुजी नियंत्रण", header, "".join(parts), "home", store)
+    header = '<b>🙏 Guruji Admin</b><a class="out" href="/admin/logout">Log out</a>'
+    return page("Guruji Admin", header, "".join(parts), "home", store)
 
 
 @router.get("", response_class=HTMLResponse)

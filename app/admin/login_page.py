@@ -13,9 +13,9 @@ from app.admin import auth
 
 router = APIRouter(prefix="/admin")
 
-LOGIN_HTML = """<!doctype html><html lang="hi"><head><meta charset="utf-8">
+LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>गुरुजी — लॉगिन</title>
+<title>Guruji — Log in</title>
 <style>
  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
    font-family: system-ui, "Noto Sans Devanagari", sans-serif; background: linear-gradient(160deg, #075e54, #128c7e); }
@@ -37,13 +37,13 @@ LOGIN_HTML = """<!doctype html><html lang="hi"><head><meta charset="utf-8">
    display: none; }
 </style></head><body>
 <form id="f" autocomplete="on">
- <div class="om">🙏</div><h1>गुरुजी नियंत्रण</h1><p class="sub">सिर्फ़ आपके लिए</p>
- <label for="u">यूज़रनेम</label>
+ <div class="om">🙏</div><h1>Guruji Admin</h1><p class="sub">Owner only</p>
+ <label for="u">Username</label>
  <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="admin" required>
- <label for="p">पासवर्ड</label>
+ <label for="p">Password</label>
  <div class="pw"><input id="p" name="password" type="password" autocomplete="current-password" required>
-  <button type="button" id="eye" aria-label="पासवर्ड दिखाएँ">👁️</button></div>
- <button class="go" id="go">अंदर जाएँ</button>
+  <button type="button" id="eye" aria-label="Show password">👁️</button></div>
+ <button class="go" id="go">Log in</button>
  <div class="err" id="err"></div>
 </form>
 <script>
@@ -52,15 +52,15 @@ const f = document.getElementById('f'), err = document.getElementById('err'), go
 document.getElementById('eye').onclick = () => { const p = document.getElementById('p'); p.type = p.type === 'password' ? 'text' : 'password'; };
 document.getElementById('p').focus();
 f.onsubmit = async (e) => {
-  e.preventDefault(); err.style.display = 'none'; go.disabled = true; go.textContent = 'रुकिए…';
+  e.preventDefault(); err.style.display = 'none'; go.disabled = true; go.textContent = 'Please wait…';
   try {
     const r = await fetch('/admin/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({username: f.username.value.trim(), password: f.password.value, next})});
     const d = await r.json().catch(() => ({}));
     if (r.ok) { location.replace(d.next || '/admin'); return; }
-    err.textContent = d.detail || 'कुछ गड़बड़ हुई, फिर कोशिश करें';
-  } catch (_) { err.textContent = 'इंटरनेट चेक करें और फिर कोशिश करें'; }
-  err.style.display = 'block'; go.disabled = false; go.textContent = 'अंदर जाएँ';
+    err.textContent = d.detail || 'Something went wrong, please try again';
+  } catch (_) { err.textContent = 'Check your internet and try again'; }
+  err.style.display = 'block'; go.disabled = false; go.textContent = 'Log in';
 };
 </script></body></html>"""
 
@@ -86,10 +86,10 @@ def login(body: LoginIn, request: Request):
     auth._password()                       # 503 if ADMIN_PASSWORD isn't set
     ip = auth.client_ip(request)
     if auth.locked_out(ip):
-        raise HTTPException(429, "बहुत बार गलत पासवर्ड — 15 मिनट बाद कोशिश करें")
+        raise HTTPException(429, "Too many wrong passwords — try again in 15 minutes")
     if not auth.check_password(body.username.strip(), body.password):
         auth.note_failure(ip)
-        raise HTTPException(401, "यूज़रनेम या पासवर्ड गलत है")
+        raise HTTPException(401, "Wrong username or password")
     auth.clear_failures(ip)
     resp = JSONResponse({"ok": True, "next": auth.safe_next(body.next)})
     auth.set_session_cookie(resp, request, body.username.strip())
