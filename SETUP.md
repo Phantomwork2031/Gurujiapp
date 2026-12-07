@@ -220,3 +220,31 @@ page after a break is slow. In Stage 3 we add a free keep-warm ping.
 - [ ] `python -m scripts.check_setup` → all `[ OK ]` (the optional `meta` line may say SKIP — that's fine)
 - [ ] Your Render URL `/health` shows `{"status":"ok"}`
 - [ ] `git status` never shows `.env`
+
+---
+
+## Rashifal reels (Stage 6)
+
+Made every morning at ~4:45 AM India time by **GitHub Actions** (free for public repos) — not on
+Render, so Guruji's chat never slows down. 12 rashis × 2 versions (Facebook ending / Instagram
+ending), ~18 s each, stored as a GitHub release `reels-YYYY-MM-DD` for 7 days. See them in the
+admin panel → 🎬 Reels.
+
+### GitHub secrets (once)
+GitHub → your repo → **Settings → Secrets and variables → Actions → New repository secret**.
+Copy the values from Render → Environment:
+
+| Name | What |
+|---|---|
+| `GEMINI_API_KEY` | writes the rashifal + makes the spoken ending (once) |
+| `DATABASE_URL`, `DATABASE_PASSWORD`, `SUPABASE_PROJECT_REF` | so reels show in the admin panel and can be auto-posted |
+| `GROQ_API_KEY` (optional) | backup AI |
+
+Secrets stay hidden even though the code is public.
+
+### Auto-posting (optional)
+Needs `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN` (long-lived Page token) and, for Instagram,
+`META_IG_USER_ID` as GitHub secrets, then ⚙️ Settings → **Auto-post rashifal reels** ON.
+One reel per hour, 6 AM–5 PM. Uses Meta's official Graph API only.
+
+To change the spoken ending: delete the GitHub release `reels-voice`; the next run makes a new one.
