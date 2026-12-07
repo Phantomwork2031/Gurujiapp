@@ -21,8 +21,9 @@ from reels.render import ENDINGS
 log = logging.getLogger("reels.voice")
 API = "https://generativelanguage.googleapis.com/v1beta"
 VOICE_NAME = "Charon"       # a calm, clear male voice
-STYLE = ("Read this aloud in clear, natural Hindi, in a warm, calm and kind voice, like a respected "
-         "Indian guru speaking to a family member — friendly, not salesy, at a steady medium pace:\n\n")
+STYLE = "Say warmly and calmly, in clear Hindi: "
+MAX_SECONDS = 7.5           # the line is ~4 s; longer means the model read extra words
+MIN_SECONDS = 1.5
 
 
 def tts_models(key: str, http: httpx.Client) -> list[str]:
@@ -34,16 +35,22 @@ def tts_models(key: str, http: httpx.Client) -> list[str]:
     return sorted(names, key=rank)
 
 
-def speak(text: str, key: str, out: Path, http: httpx.Client | None = None) -> Path:
+def speak(text: str, key: str, out: Path, http: httpx.Client | None = None, tries: int = 3) -> Path:
     http = http or httpx.Client(timeout=90)
     errors = []
-    for model in tts_models(key, http) or ["gemini-2.5-flash-preview-tts"]:
+    models = tts_models(key, http) or ["gemini-2.5-flash-preview-tts"]
+    attempts = [m for m in models for _ in range(tries)][:4]     # free tier allows ~10 voice requests a day
+    broken: set[str] = set()
+    for model in attempts:
+        if model in broken:
+            continue
         body = {"contents": [{"parts": [{"text": STYLE + text}]}],
                 "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
                     "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": VOICE_NAME}}}}}
         r = http.post(f"{API}/models/{model}:generateContent", json=body, headers={"x-goog-api-key": key})
         if r.status_code != 200:
             errors.append(f"{model}: {r.status_code} {r.text[:160]}")
+            broken.add(model)
             continue
         try:
             part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
@@ -67,9 +74,20 @@ def speak(text: str, key: str, out: Path, http: httpx.Client | None = None) -> P
                         "silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
                         "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-ac", "1", str(out)], check=True)
         raw.unlink(missing_ok=True)
-        log.info("Voice made with %s → %s", model, out.name)
+        seconds = _seconds(out)
+        if not MIN_SECONDS <= seconds <= MAX_SECONDS:
+            errors.append(f"{model}: clip was {seconds:.1f}s (expected ~4s)")
+            log.warning("Voice clip %.1fs — trying again", seconds)
+            continue
+        log.info("Voice made with %s → %s (%.1fs)", model, out.name, seconds)
         return out
     raise RuntimeError("Could not make the voice: " + " | ".join(errors))
+
+
+def _seconds(path: Path) -> float:
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                       capture_output=True, text=True, check=True)
+    return float(r.stdout.strip())
 
 
 def make_voices(key: str, folder: Path) -> list[Path]:

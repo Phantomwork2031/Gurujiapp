@@ -107,7 +107,8 @@ def test_render_short_reel(tmp_path, monkeypatch):
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 def test_voice_from_gemini(tmp_path):
     from reels import voice
-    pcm = (b"\x00\x10" * 24000)            # 1 s of audio
+    pcm = (b"\x00\x10" * 24000 * 3)        # 3 s of audio
+    calls = []
 
     def handler(request: httpx.Request):
         assert request.headers["x-goog-api-key"] == "k"
@@ -116,13 +117,15 @@ def test_voice_from_gemini(tmp_path):
                                                         {"name": "models/gemini-x-flash-tts"},
                                                         {"name": "models/gemini-x-flash"}]})
         assert "gemini-x-flash-tts" in request.url.path                       # cheapest TTS first
+        calls.append(1)
+        audio = pcm * 6 if len(calls) == 1 else pcm                            # 1st try: 18 s → rejected
         body = json.loads(request.content)
         assert body["generationConfig"]["responseModalities"] == ["AUDIO"]
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {
-            "mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(pcm).decode()}}]}}]})
+            "mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(audio).decode()}}]}}]})
 
     out = voice.speak("नमस्ते", "k", tmp_path / "v.wav", httpx.Client(transport=httpx.MockTransport(handler)))
-    assert out.exists() and out.stat().st_size > 1000
+    assert out.exists() and len(calls) == 2 and 2.5 < voice._seconds(out) < 3.5
 
 
 # ------------------------------------------------------------------ database

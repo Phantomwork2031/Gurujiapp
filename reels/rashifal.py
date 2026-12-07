@@ -59,6 +59,15 @@ REMEDY = {
 }
 
 
+RASHI_LORD = ["Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
+              "Saturn", "Jupiter"]
+LORD_REMEDY = {
+    "Sun": "सुबह सूर्य को जल चढ़ाएँ", "Moon": "ॐ नमः शिवाय का जाप करें", "Mars": "हनुमान चालीसा पढ़ें",
+    "Mercury": "गणेश जी का नाम लेकर काम शुरू करें", "Jupiter": "ॐ गुरवे नमः का जाप करें या बड़ों का आशीर्वाद लें",
+    "Venus": "माँ लक्ष्मी का ध्यान करें", "Saturn": "शाम को दीया जलाकर प्रार्थना करें",
+}
+
+
 @dataclass
 class RashiDay:
     index: int                    # 0 = Mesh (Aries)
@@ -70,6 +79,7 @@ class RashiDay:
     saturn_house: int
     tone: str
     theme: str
+    remedy: str
     colour: str
     number: int
     text: str = ""
@@ -117,6 +127,7 @@ def compute_day(day: date) -> Day:
             index=r, name_hi=RASHIS[r][1], name_en=RASHIS[r][0], slug=RASHI_SLUG[r],
             moon_house=mh, jupiter_house=(jup.rashi_index - r) % 12 + 1,
             saturn_house=(sat.rashi_index - r) % 12 + 1, tone=MOON_TONE[mh], theme=HOUSE_THEME[mh],
+            remedy=LORD_REMEDY[RASHI_LORD[r]] if (r + doy) % 3 else REMEDY[lord],
             colour=COLOURS[(r * 5 + doy) % len(COLOURS)], number=(r * 7 + doy) % 9 + 1))
     return out
 
@@ -129,19 +140,23 @@ SYSTEM = """तुम "गुरुजी" हो — एक गर्मजो�
 - आशा और हिम्मत देने वाली बात। डर, अशुभ, संकट, दुर्घटना, बीमारी, मृत्यु, कोर्ट-केस, गर्भ, पैसे की पक्की गारंटी — इनका ज़िक्र बिल्कुल नहीं।
 - "सावधान" वाले दिन भी नरमी से कहो (जैसे "धैर्य रखें", "जल्दबाज़ी न करें") और अच्छी बात से ख़त्म करो।
 - कोई पैसे वाला उपाय नहीं: पूजा करवाना, रत्न, यंत्र, दान माँगना — कुछ नहीं। दिया गया मुफ़्त उपाय चाहो तो एक छोटे वाक्यांश में जोड़ सकते हो।
+- सेहत/स्वास्थ्य का ज़िक्र नहीं। "प्रिय", "मित्रों" जैसे संबोधन से शुरू मत करो।
 - "AI", लिंक, हैशटैग, इमोजी, राशि का नाम या तारीख़ मत लिखो — वो रील पर अलग से है।
 - सिर्फ़ राशिफल का पाठ लौटाओ, और कुछ नहीं।"""
 
 TONE_HI = {GOOD: "अच्छा, उत्साह वाला दिन", MIXED: "सामान्य, संतुलित दिन", CAREFUL: "धैर्य से चलने वाला दिन, पर अंत अच्छा"}
 
 
-def _prompt(d: Day, r: RashiDay) -> str:
+def _prompt(d: Day, r: RashiDay, earlier: list[str] | None = None) -> str:
+    earlier = earlier or []
     return (f"राशि: {r.name_hi}\nदिन: {d.weekday_hi}, {d.tithi_hi} ({d.paksha_hi}), चंद्रमा {d.moon_rashi_hi} राशि में, "
             f"{d.nakshatra_hi} नक्षत्र\n"
             f"चंद्रमा इस राशि से {r.moon_house}वें भाव में — विषय: {r.theme}। दिन का स्वभाव: {TONE_HI[r.tone]}।\n"
             f"गुरु (बृहस्पति) इस राशि से {r.jupiter_house}वें भाव में, शनि {r.saturn_house}वें भाव में "
-            f"(चाहो तो हल्का-सा इशारा करो, ज़रूरी नहीं)।\nमुफ़्त उपाय (वैकल्पिक): {d.remedy}।\n\n"
-            "आज का राशिफल लिखो।")
+            f"(चाहो तो हल्का-सा इशारा करो, ज़रूरी नहीं)।\nमुफ़्त उपाय (वैकल्पिक, जँचे तो ही): {r.remedy}।\n"
+            + (f"\nआज बाकी राशियों के लिए ये लिखा जा चुका है — शब्द, शुरुआत और अंत इनसे अलग रखो:\n"
+               + "\n".join(f"- {x}" for x in earlier[-3:]) + "\n" if earlier else "")
+            + "\nआज का राशिफल लिखो।")
 
 
 _DEVA = re.compile(r"[ऀ-ॿ]")
@@ -150,7 +165,7 @@ _JUNK = re.compile(r"[#*_`\[\]<>]|https?://|www\.|\bAI\b", re.IGNORECASE)
 _DARK = re.compile(
     r"दुर्घटना|हादसा|बीमार|रोग|मृत्यु|मौत|संकट|अशुभ|दुर्भाग्य|हानि|नुकसान|नुक़सान|कोर्ट|मुक़?दमा|गर्भ|अस्पताल|"
     r"ऑपरेशन|ख़?तरा|ख़?तरे|चोट|शत्रु|दुश्मन|तलाक|धोखा|ग्रह\s*दोष|पितृ\s*दोष|कालसर्प|मांगलिक|"
-    r"लॉटरी|जैकपॉट|पक्का\s*(लाभ|फ़?ायदा)")
+    r"लॉटरी|जैकपॉट|पक्का\s*(लाभ|फ़?ायदा)|सेहत|स्वास्थ्य|तबीयत|दवा|डॉक्टर|^प्रिय")
 
 
 def clean(text: str) -> str:
@@ -187,15 +202,16 @@ def fallback_text(d: Day, r: RashiDay) -> str:
         MIXED: "शांत मन से फ़ैसले लें, शाम तक माहौल और अच्छा होगा।",
         CAREFUL: "शांत रहकर चलेंगे तो दिन का अंत सुकून भरा होगा।",
     }[r.tone]
-    return f"{first} {second} {d.remedy}।"
+    return f"{first} {second} {r.remedy}।"
 
 
 def write_all(d: Day, router=None, attempts: int = 2) -> Day:
     """Fill r.text for all 12 rashis (AI first, safe fallback always available)."""
+    written: list[str] = []
     for r in d.rashis:
         r.text, r.source = "", ""
         if router is not None:
-            messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _prompt(d, r)}]
+            messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _prompt(d, r, written)}]
             for _ in range(attempts):
                 try:
                     res = router.chat(messages, max_tokens=220, temperature=0.8)
@@ -213,6 +229,7 @@ def write_all(d: Day, router=None, attempts: int = 2) -> Day:
                                         f"({', '.join(bad)})। फिर से लिखो — सिर्फ़ देवनागरी, 22–38 शब्द, पूरी तरह सकारात्मक।"}]
         if not r.text:
             r.text, r.source = fallback_text(d, r), "fallback"
+        written.append(r.text)
     return d
 
 
