@@ -112,7 +112,7 @@ def public_message(m: dict, store=None) -> dict:
 class ChatService:
     def __init__(self, store, conversation: Conversation | None = None,
                  free_questions: int = 1, price: int = 299,
-                 upi_id: str | None = None, payee: str = "Guruji", days: int = 30):
+                 upi_id: str | None = None, payee: str = "Guruji", days: int = 30, merchant: bool = False):
         self.store = store
         self.conversation = conversation or Conversation(geocoder=self._cached_geocode)
         self.free_questions = free_questions
@@ -120,6 +120,7 @@ class ChatService:
         self.upi_id = upi_id.strip() if upi_id else None
         self.payee = payee
         self.days = days
+        self.merchant = merchant
 
     # ------------------------------------------------------------ places (cached in the DB)
     def _cached_geocode(self, query: str) -> Place:
@@ -274,7 +275,7 @@ class ChatService:
             pay = self.store.create_payment(uid, upi.choose_amount(self.price, taken), days=self.days)
         amount = upi.rupees(pay["amount_paise"])
         data = {"payment_id": pay["id"], "amount": amount, "days": pay["days"], "upi_id": self.upi_id,
-                "payee": self.payee, "deva": deva,
+                "payee": self.payee, "deva": deva, "merchant": self.merchant,
                 "link": upi.upi_link(self.upi_id, self.payee, pay["amount_paise"], f"Guruji G{pay['id']}")}
         return self.store.add_message(uid, "guruji", f"₹{amount} · {pay['days']} दिन की सदस्यता", kind="pay", data=data)
 

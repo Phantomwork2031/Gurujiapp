@@ -6,10 +6,12 @@ How we know who paid (without any payment API):
   every open payment gets its own paise, e.g. ₹299.37 for Ramesh and ₹299.12
   for Sita. When ₹299.37 shows up in the owner's bank app, it was Ramesh.
 
-The "pay" button is a standard UPI link (upi://pay?...) that phones open in
-GPay / PhonePe / Paytm / BHIM with everything filled in. Some apps refuse
-these links for personal UPI IDs, so the card always shows the UPI ID and
-amount to type by hand as well.
+Two ways to pay, depending on the owner's UPI ID:
+  - BUSINESS (merchant) UPI ID: a "pay" button (upi://pay?... link) opens
+    GPay / PhonePe / Paytm with everything filled in.
+  - PERSONAL UPI ID: UPI apps block those links ("You can't send money to
+    this person using this method" — an NPCI anti-fraud rule), so the card
+    shows a QR picture to save and scan from the gallery, plus the UPI ID.
 """
 
 from __future__ import annotations
@@ -55,6 +57,17 @@ def qr_svg(text: str) -> str:
     buf = io.BytesIO()
     segno.make(text, error="m").save(buf, kind="svg", scale=6, border=2, dark="#111b21", light="#ffffff")
     return buf.getvalue().decode()
+
+
+def qr_png(text: str) -> bytes:
+    """QR code as a PNG photo — UPI apps can scan it from the phone's gallery."""
+    import io
+
+    import segno
+
+    buf = io.BytesIO()
+    segno.make(text, error="m").save(buf, kind="png", scale=10, border=3)
+    return buf.getvalue()
 
 
 def find_utr(text: str) -> str | None:

@@ -130,14 +130,22 @@ def claim_payment(body: ClaimIn, request: Request) -> dict:
     return result
 
 
-@router.get("/api/pay/qr/{payment_id}.svg")
-def payment_qr(payment_id: int, request: Request) -> Response:
-    """QR code for paying from a laptop (only the payer's own browser can see it)."""
+@router.get("/api/pay/qr/{payment_id}.{fmt}")
+def payment_qr(payment_id: int, fmt: str, request: Request, download: int = 0) -> Response:
+    """QR code for this payment (only the payer's own browser can see it).
+    .svg is shown on screen; .png can be saved and scanned from the phone's gallery."""
     from app.payments import upi
+    if fmt not in ("svg", "png"):
+        raise HTTPException(404, "Not found")
     svc = _service(request)
     user = svc.user_for(_token(request))
     pay = svc.store.payment(payment_id) if user else None
     if not pay or pay["user_id"] != user["id"] or not upi.valid_upi_id(svc.upi_id):
         raise HTTPException(404, "Not found")
     link = upi.upi_link(svc.upi_id, svc.payee, pay["amount_paise"], f"Guruji G{pay['id']}")
-    return Response(upi.qr_svg(link), media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=3600"})
+    headers = {"Cache-Control": "private, max-age=3600"}
+    if fmt == "svg":
+        return Response(upi.qr_svg(link), media_type="image/svg+xml", headers=headers)
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="Guruji-UPI-{upi.rupees(pay["amount_paise"])}.png"'
+    return Response(upi.qr_png(link), media_type="image/png", headers=headers)

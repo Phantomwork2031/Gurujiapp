@@ -105,6 +105,11 @@
                font-family: inherit; font-size: 14px; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
   .pay .qr { display: none; justify-self: center; width: 190px; height: 190px; }
   @media (pointer: fine) { .pay .qr { display: block; } }
+  .pay.personal .qr { display: block; width: 210px; height: 210px; }
+  .pay .steps { margin: 0; padding-left: 20px; color: #3b4a54; font-size: 15.5px; line-height: 1.5; }
+  .pay .steps li { margin: 2px 0; }
+  .pay .save { display: block; text-align: center; background: var(--green); color: #fff; text-decoration: none;
+               padding: 13px; border-radius: 12px; font-size: 17px; font-weight: 700; }
   .pay .done-btn { width: 100%; border: 2px solid var(--green); background: #fff; color: var(--green-dark); padding: 12px; border-radius: 12px;
                    font-size: 17px; font-weight: 700; font-family: inherit; }
   .pay .done-btn:active { background: #e7f8f2; }
@@ -208,9 +213,13 @@
 
   const PAY_TEXT = {
     hi: { plan: '⭐ {d} दिन की सदस्यता', btn: 'UPI से भरें', alt: 'बटन न चले तो GPay / PhonePe / Paytm खोलकर इस UPI ID पर ठीक ₹{a} भेजें:',
+          save: '📥 QR फ़ोटो सेव करें', alt2: 'या GPay / PhonePe में इस UPI ID पर ठीक ₹{a} भेजें:',
+          steps: ['ऊपर वाला QR सेव करें', 'GPay / PhonePe में "Scan" दबाकर गैलरी से यह फ़ोटो चुनें', 'ठीक ₹{a} भेजें, फिर नीचे "मैंने भेज दिया" दबाएँ'],
           copy: 'कॉपी', copied: 'कॉपी हो गया ✓', done: '✅ मैंने भेज दिया', claimed: '⏳ भुगतान की जाँच हो रही है…',
           approved: '✅ सदस्यता चालू है', rejected: '❌ भुगतान नहीं मिला' },
     en: { plan: '⭐ {d} din ki sadasyata', btn: 'UPI se bharein', alt: 'Button na chale to GPay / PhonePe / Paytm kholkar is UPI ID par theek ₹{a} bhejein:',
+          save: '📥 QR photo save karein', alt2: 'Ya GPay / PhonePe mein is UPI ID par theek ₹{a} bhejein:',
+          steps: ['Upar wala QR save karein', 'GPay / PhonePe mein "Scan" dabakar gallery se yeh photo chunein', 'Theek ₹{a} bhejein, phir neeche "Maine bhej diya" dabayein'],
           copy: 'Copy', copied: 'Copy ho gaya ✓', done: '✅ Maine bhej diya', claimed: '⏳ Bhugtaan ki jaanch ho rahi hai…',
           approved: '✅ Sadasyata chalu hai', rejected: '❌ Bhugtaan nahi mila' },
   };
@@ -223,6 +232,8 @@
       <div class="body">
         <a class="upi-btn" rel="noopener"></a>
         <img class="qr" alt="UPI QR">
+        <a class="save" download></a>
+        <ol class="steps"></ol>
         <div class="alt"></div>
         <div class="id"><code></code><button class="copy" type="button"></button></div>
         <div class="action"></div>
@@ -231,7 +242,18 @@
     card.querySelector('.amt').innerHTML = '₹' + d.amount;
     const btn = card.querySelector('.upi-btn'); btn.href = d.link; btn.textContent = T.btn;
     const qr = card.querySelector('.qr'); qr.src = '/api/pay/qr/' + d.payment_id + '.svg'; qr.onerror = () => qr.remove();
-    card.querySelector('.alt').textContent = T.alt.replace('{a}', d.amount);
+    const save = card.querySelector('.save'), steps = card.querySelector('.steps');
+    if (d.merchant) {
+      // business UPI ID: the pay button opens the UPI app with everything filled in
+      save.remove(); steps.remove();
+      card.querySelector('.alt').textContent = T.alt.replace('{a}', d.amount);
+    } else {
+      // personal UPI ID: UPI apps block pay links, so: save QR -> scan from gallery, or type the ID
+      card.classList.add('personal'); btn.remove();
+      save.href = '/api/pay/qr/' + d.payment_id + '.png?download=1'; save.textContent = T.save;
+      T.steps.forEach(s => { const li = document.createElement('li'); li.textContent = s.replace('{a}', d.amount); steps.appendChild(li); });
+      card.querySelector('.alt').textContent = T.alt2.replace('{a}', d.amount);
+    }
     card.querySelector('code').textContent = d.upi_id;
     const copy = card.querySelector('.copy'); copy.textContent = T.copy;
     copy.onclick = async () => {
@@ -247,11 +269,10 @@
 
   function setPayState(card, status, T, pid) {
     const box = card.querySelector('.action'); box.innerHTML = '';
-    const hideButtons = status !== 'pending';
-    card.querySelector('.upi-btn').style.display = hideButtons ? 'none' : '';
-    card.querySelector('.alt').style.display = hideButtons ? 'none' : '';
-    card.querySelector('.id').style.display = hideButtons ? 'none' : '';
-    const qr = card.querySelector('.qr'); if (qr) qr.style.visibility = hideButtons ? 'hidden' : '';
+    const hide = status !== 'pending';
+    ['.upi-btn', '.alt', '.id', '.save', '.steps', '.qr'].forEach(sel => {
+      const el = card.querySelector(sel); if (el) el.style.display = hide ? 'none' : '';
+    });
     if (status === 'pending') {
       const b = document.createElement('button'); b.className = 'done-btn'; b.type = 'button'; b.textContent = T.done;
       b.onclick = () => claim(pid, card, T); box.appendChild(b);

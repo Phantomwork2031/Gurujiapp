@@ -199,3 +199,19 @@ def test_web_claim_qr_and_admin_approve(client):
 def test_chat_page_has_pay_card_ui(client):
     page = client.get("/").text
     assert "payCard" in page and "/api/pay/claim" in page and "मैंने भेज दिया" in page
+
+
+def test_personal_vs_merchant_card():
+    svc, _ = make_paid("a")
+    assert hit_paywall(svc)[2]["messages"][-1]["data"]["merchant"] is False
+    svc2, _ = make_paid("a")
+    svc2.merchant = True
+    assert hit_paywall(svc2)[2]["messages"][-1]["data"]["merchant"] is True
+
+
+def test_qr_png_download(client):
+    h, card = _to_paywall(client)
+    r = client.get(f"/api/pay/qr/{card['data']['payment_id']}.png?download=1")
+    assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
+    assert "attachment" in r.headers["content-disposition"] and card["data"]["amount"] in r.headers["content-disposition"]
+    assert client.get(f"/api/pay/qr/{card['data']['payment_id']}.gif").status_code == 404

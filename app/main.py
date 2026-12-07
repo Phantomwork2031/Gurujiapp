@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI):
         store = MemoryStore()
     app.state.chat = ChatService(store, free_questions=settings.free_questions,
                                  price=settings.membership_price, upi_id=settings.upi_id,
-                                 payee=settings.upi_payee_name)
+                                 payee=settings.upi_payee_name, merchant=settings.upi_merchant)
     worker = asyncio.create_task(_retry_worker(app))
     yield
     worker.cancel()

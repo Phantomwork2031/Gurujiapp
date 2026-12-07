@@ -69,6 +69,9 @@ class Settings(BaseSettings):
 
     # --- UPI payments (Stage 4) — your personal UPI ID, verified manually ----
     upi_id: str | None = None             # e.g. yourname@okaxis
+    # true only for a BUSINESS (merchant) UPI ID, e.g. from PhonePe Business / Paytm for Business.
+    # UPI apps block "pay" links to personal UPI IDs, so for personal IDs we show a QR + ID instead.
+    upi_merchant: bool = False
     upi_payee_name: str = "Guruji"        # label shown in the UPI app (your
                                           # bank may still show your real name)
 

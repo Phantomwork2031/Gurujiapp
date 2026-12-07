@@ -150,8 +150,16 @@ the dashboard at least weekly; once the bot is live, its own traffic keeps it aw
 3. In Render → ai-guruji-us → Environment add `UPI_ID` = your UPI ID, then Save Changes.
    Optional: `MEMBERSHIP_PRICE` (default 299) and `FREE_QUESTIONS` (default 1).
 
+Personal or business UPI ID?
+- **Personal UPI ID** (from normal GPay/PhonePe): UPI apps block "pay" links to personal IDs
+  ("You can't send money to this person using this method" — an anti-fraud rule). The pay card
+  then shows a QR to save and scan from the gallery, plus your UPI ID. Works, but takes 3 steps.
+- **Business UPI ID** (free: PhonePe Business / Paytm for Business app, KYC with PAN + Aadhaar +
+  bank): the one-tap "UPI से भरें" button works and payers see your shop name. After you get it,
+  set `UPI_ID` to the business ID and add `UPI_MERCHANT` = `true` in Render.
+
 Know this:
-- The payer's app usually shows your **bank-registered name**, not "Guruji". That's fine
+- With a personal ID, the payer's app shows your **bank-registered name**, not "Guruji". That's fine
   (it's honest); the website will say "Payment goes to <your name>, who runs AI Guruji".
 - A personal UPI ID sends **no automatic confirmation** to our server. The person taps
   "मैंने भेज दिया"; you open `/admin/payments`, find that EXACT amount (paise included) in your
