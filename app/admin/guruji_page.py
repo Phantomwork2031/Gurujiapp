@@ -71,7 +71,7 @@ PAGE = """<!doctype html>
  footer button { width: 50px; height: 50px; border-radius: 50%; border: 0; background: #00a884; color: #fff; font-size: 22px; }
  details { font-size: 12px; color: #555; }
 </style></head><body>
-<header><div class="av">🙏</div><div class="grow"><b>गुरुजी</b><small>online · टेस्ट पेज (सिर्फ़ आपके लिए)</small></div>
+<header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a><div class="av">🙏</div><div class="grow"><b>गुरुजी</b><small>online · टेस्ट पेज (सिर्फ़ आपके लिए)</small></div>
 <button id="reset" type="button">🔄 नई बातचीत</button></header>
 <div id="chat"><div class="msg gj">__WELCOME__</div></div>
 <footer><input id="text" placeholder="संदेश लिखें…" autocomplete="off"><button id="send">➤</button></footer>

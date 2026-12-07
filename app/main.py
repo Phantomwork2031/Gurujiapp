@@ -4,7 +4,8 @@ AI Guruji — FastAPI entry point.
 Public:   GET /            WhatsApp-style chat (app/web)
           /api/...         the chat page's small API
           GET /health      "I'm alive" check for hosting + keep-awake pings
-Private:  /admin/...       owner pages (password-protected)
+Private:  /admin           owner's control panel (login at /admin/login):
+                           home, chats, payments, alerts, settings + test tools
 
 At startup we connect to the database (Supabase) and start a small background
 job that answers questions which arrived while every AI was busy.
@@ -19,10 +20,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 
+from app.admin.alerts_page import router as admin_alerts_router
 from app.admin.chats_page import router as admin_chats_router
 from app.admin.guruji_page import router as admin_guruji_router
+from app.admin.home_page import router as admin_home_router
 from app.admin.kundli_page import router as admin_kundli_router
+from app.admin.login_page import router as admin_login_router
 from app.admin.payments_page import router as admin_payments_router
+from app.admin.settings_page import router as admin_settings_router
 from app.admin.status_page import router as admin_status_router
 from app.config import get_settings
 from app.db.store import MemoryStore, make_store
@@ -72,7 +77,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AI Guruji",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
     # Hide the auto-generated API docs in production; keep them while developing.
     docs_url=None if settings.is_production else "/docs",
@@ -80,6 +85,10 @@ app = FastAPI(
 )
 
 app.include_router(chat_router)
+app.include_router(admin_login_router)          # the only /admin page without a password
+app.include_router(admin_home_router)
+app.include_router(admin_alerts_router)
+app.include_router(admin_settings_router)
 app.include_router(admin_chats_router)
 app.include_router(admin_payments_router)
 app.include_router(admin_kundli_router)

@@ -65,7 +65,9 @@ python -m scripts.check_setup    # checks every service you've configured
 - [x] Stage 4 — UPI membership: pay card in chat (UPI link + copy ID + QR on laptops), unique paise
       per payer, "maine bhej diya", owner approves at `/admin/payments`, membership +30 days, the
       waiting question is answered automatically, renewal reminder in the last 3 days
-- [ ] Stage 5 — admin control panel
+- [x] Stage 5 — control panel at `/admin`: phone login (30 days), home numbers + to-do list,
+      alerts (crisis, refund requests, late payments), settings (price, days, free questions,
+      Guruji on/off for everyone), bottom tab bar
 - [ ] Stage 6 — daily rashifal + reels
 - [ ] Stage 7 — hardening, privacy & terms pages
 

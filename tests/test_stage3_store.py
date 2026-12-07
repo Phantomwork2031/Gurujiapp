@@ -23,7 +23,7 @@ def store(request):
         pytest.skip("TEST_DATABASE_URL not set")
     import psycopg
     with psycopg.connect(PG_URL, autocommit=True) as c:
-        c.execute("drop table if exists payments, messages, alerts, geocode_cache, users cascade")
+        c.execute("drop table if exists settings, payments, messages, alerts, geocode_cache, users cascade")
     s = PgStore(PG_URL, max_size=2)
     s.init()
     s.init()          # running the schema twice must be harmless
@@ -116,3 +116,32 @@ def test_message_kind_and_data(store):
     m = store.add_message(u["id"], "guruji", "pay", kind="pay", data={"payment_id": 7, "amount": "299.37"})
     got = store.messages(u["id"])[0]
     assert got["kind"] == "pay" and got["data"]["amount"] == "299.37" and m["id"] == got["id"]
+
+
+def test_settings(store):
+    assert store.get_settings() == {}
+    store.set_setting("membership_price", 199)
+    store.set_setting("bot_enabled", False)
+    store.set_setting("membership_price", 249)
+    assert store.get_settings() == {"membership_price": 249, "bot_enabled": False}
+
+
+def test_stats_and_alerts_panel(store):
+    u = store.create_user(hash_token("s"))
+    store.update_user(u["id"], name="Sita", member_until=now() + timedelta(days=10))
+    store.add_message(u["id"], "user", "q")
+    store.add_message(u["id"], "guruji", "a", provider="gemini", model="m", tokens=120)
+    store.add_message(u["id"], "guruji", "b", provider="groq", model="m", tokens=80)
+    pay = store.create_payment(u["id"], 29937)
+    store.update_payment(pay["id"], status="approved", decided_at=now())
+    store.add_alert(u["id"], "refund", "paise wapas")
+    s = store.stats(days=7)
+    assert s["users_total"] == 1 and s["members_active"] == 1 and s["revenue_total_paise"] == 29937
+    today = s["days"][-1]
+    assert len(s["days"]) == 7 and today["new_users"] == 1 and today["ai_replies"] == 2 and today["tokens"] == 200
+    assert today["revenue_paise"] == 29937
+    assert {p["provider"]: p["tokens"] for p in s["providers"]} == {"gemini": 120, "groq": 80}
+    rows = store.alerts_with_names()
+    assert rows[0]["name"] == "Sita" and rows[0]["kind"] == "refund"
+    store.resolve_alert(rows[0]["id"])
+    assert store.alerts_with_names() == []

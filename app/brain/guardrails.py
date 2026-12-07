@@ -141,7 +141,7 @@ BANNED_OUTPUT = {
     "pregnancy": _rx(r"(beta|beti|बेटा|बेटी|ladka|ladki|लड़का|लड़की)\s*(hoga|hogi|होगा|होगी|paida|पैदा|janm|जन्म)",
                      rf"(santan|संतान|garbh|गर्भ|pregnan|baby|bachcha\b|बच्चा(?![\u0900-\u097F])).{{0,30}}{_FUTURE}",
                      r"miscarri", r"garbhpat", r"गर्भपात"),
-    "legal": _rx(rf"(case|केस|mukadm|मुक़?दम|court|कोर्ट).{{0,40}}(jeet|jeetenge|haar|जीत|हार)", r"(jeet|haar|जीत|हार)\w*\s*.{0,10}(case|केस|mukadm|मुक़?दम|court|कोर्ट)"),
+    "legal": _rx(r"(case|केस|mukadm|मुक़?दम|court|कोर्ट).{0,40}(jeet|jeetenge|haar|जीत|हार)", r"(jeet|haar|जीत|हार)\w*\s*.{0,10}(case|केस|mukadm|मुक़?दम|court|कोर्ट)"),
     "money": _rx(r"(shares?|stock|शेयर|crypto|lottery|लॉटरी|satta|सट्टा).{0,40}(khareed|kharid|lagao|lagaiye|invest|खरीद|लगाइए|लगाओ|becho|बेचो)"),
 }
 

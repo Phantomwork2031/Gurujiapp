@@ -125,7 +125,7 @@ def status_page() -> str:
  td:first-child {{ width: 28px; font-size: 20px; }}
  p {{ margin: 12px; color: #555; }}
 </style></head><body>
-<header>🔌 सब कुछ जुड़ा है?</header>
+<header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a>🔌 सब कुछ जुड़ा है?</header>
 <table>{''.join(rows)}</table>
 <p>पेज दोबारा खोलें तो फिर से जाँच होगी। Render में बदलाव के बाद ~3 मिनट रुकें।</p>
 </body></html>"""

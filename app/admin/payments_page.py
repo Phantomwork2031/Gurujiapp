@@ -12,10 +12,10 @@ from html import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
 
 from app.admin.auth import require_admin
-from app.admin.chats_page import STYLE, _when
+from app.admin.chats_page import _when
+from app.admin.layout import page
 from app.payments.upi import rupees
 
 router = APIRouter(prefix="/admin/payments", dependencies=[Depends(require_admin)])
@@ -69,9 +69,7 @@ def payments_page(request: Request) -> str:
         f'{escape(p.get("name") or "")} #{p["user_id"]}</span><span class="small">{_when(p.get("decided_at"))}</span></div>'
         for p in done) or '<div class="empty">—</div>'
     approved_total = sum(p["amount_paise"] for p in done if p["status"] == "approved")
-    return f"""<!doctype html><html lang="hi"><head>{STYLE}{EXTRA_STYLE}<title>भुगतान</title></head><body>
-<header><a href="/admin/chats">←</a><b>💰 भुगतान ({len(claimed)} जाँचने हैं)</b></header>
-<div class="tip">अपने बैंक/UPI ऐप में <b>ठीक यही रकम</b> (पैसे समेत) ढूँढिए। मिल जाए तभी Approve दबाएँ —
+    body = f"""<div class="tip">अपने बैंक/UPI ऐप में <b>ठीक यही रकम</b> (पैसे समेत) ढूँढिए। मिल जाए तभी Approve दबाएँ —
  सिर्फ़ स्क्रीनशॉट देखकर कभी नहीं।</div>
 <div class="h">"मैंने भेज दिया" दबाया — जाँचें</div>{claimed_html}
 <div class="h">कार्ड देखा, पर "भेज दिया" नहीं दबाया</div>{pending_html}
@@ -84,7 +82,8 @@ def payments_page(request: Request) -> str:
    if (r.ok) location.reload(); else alert('नहीं हो पाया: ' + r.status);
  }}
  setTimeout(() => location.reload(), 30000);
-</script></body></html>"""
+</script>"""
+    return page("भुगतान", f"<b>💰 भुगतान ({len(claimed)} जाँचने हैं)</b>", body, "payments", store, EXTRA_STYLE)
 
 
 @router.post("/{payment_id}/{kind}")

@@ -10,12 +10,19 @@ Rules applied here (in this order):
   2. Paused chat (crisis or owner took over): save the message, bot stays quiet.
   3. Crisis words: caring reply + helpline, chat paused, owner alerted.
   4. "Mera data delete karo": confirm, then delete everything about them.
+  4b. "Paise wapas chahiye" / refund: owner alerted, polite fixed reply (no AI).
   5. Too many messages in an hour: polite "thoda rukiye" (protects free AI limits).
   6. Free question used up and not a member: UPI pay card (never for
      under-18s — they get a kind goodbye instead). The person taps
      "maine bhej diya", the owner approves on /admin/payments, membership
      starts, and the question they were stuck on is answered automatically.
+  6b. Owner switched Guruji off (⚙️ settings): message kept, "Guruji abhi pooja
+     mein hain" notice; questions are answered when Guruji is switched on again.
   7. Otherwise: the conversation (intake or astrology answer).
+
+Price, free questions, membership days and the on/off switch come from the
+owner's ⚙️ settings page (saved in the database); Render's environment values
+are only the starting defaults.
   8. AI busy: message is kept and answered automatically within a minute or two.
 """
 
@@ -24,14 +31,16 @@ from __future__ import annotations
 import logging
 import re
 import secrets
-from datetime import date, time
+import threading
+import time as _time
+from datetime import date, time, timedelta
 
 from app.brain import guardrails as g
 from app.brain.conversation import CORRECTION, Conversation, Turn, new_state
 from app.brain.parsing import yes_no
 from app.brain.prompt import WELCOME_HI
 from app.db.store import hash_token, hour_ago, member_active, now
-from app.kundli.geo import Place, PlaceNotFound, geocode
+from app.kundli.geo import Place, geocode
 from app.payments import upi
 
 log = logging.getLogger("guruji.chat")
@@ -42,15 +51,24 @@ DELETE_RX = re.compile(
     r"(mera|meri|mere|my|मेरा|मेरी|मेरे).{0,25}(data|details|jaankari|jankari|जानकारी|डेटा|baatein|बातें|chat|चैट)"
     r".{0,25}(delete|hata|mita|remove|हटा|मिटा|डिलीट)", re.IGNORECASE)
 
+REFUND_RX = re.compile(
+    r"refund|रिफ़ंड|रिफंड|money\s*back|(paise?|paisa|rupa?ye|पैसे?|पैसा|रुपये?)\s*(wa?apa?s|vapas|wapis|lauta|वापस|वापिस|लौटा)",
+    re.IGNORECASE)
+
+# What the owner can change on /admin/settings, with safe limits.
+NUMBER_SETTINGS = {"membership_price": (1, 100000), "free_questions": (0, 20), "membership_days": (1, 365)}
+SWITCH_SETTINGS = ("bot_enabled", "posting_enabled")
+SETTINGS_CACHE_SECONDS = 10
+
 TEXT = {
-    "paywall_soon": ("आपका मुफ़्त सवाल पूरा हुआ 🙏\nआगे बात जारी रखने के लिए ₹{price} में 30 दिन की सदस्यता लेनी होगी। "
+    "paywall_soon": ("आपका मुफ़्त सवाल पूरा हुआ 🙏\nआगे बात जारी रखने के लिए ₹{price} में {days} दिन की सदस्यता लेनी होगी। "
                      "भुगतान का आसान तरीका जल्द ही यहीं आ रहा है।",
-                     "Aapka muft sawaal poora hua 🙏\nAage baat jaari rakhne ke liye ₹{price} mein 30 din ki sadasyata "
+                     "Aapka muft sawaal poora hua 🙏\nAage baat jaari rakhne ke liye ₹{price} mein {days} din ki sadasyata "
                      "leni hogi. Bhugtaan ka aasaan tareeka jald hi yahin aa raha hai."),
     "paywall": ("आपका मुफ़्त सवाल पूरा हुआ 🙏 आपका सवाल मैंने संभाल कर रखा है।\n"
-                "₹{price} में 30 दिन जितनी चाहें बात कीजिए — नीचे बटन दबाकर UPI से भरें।",
+                "₹{price} में {days} दिन जितनी चाहें बात कीजिए — नीचे बटन दबाकर UPI से भरें।",
                 "Aapka muft sawaal poora hua 🙏 Aapka sawaal maine sambhaal kar rakha hai.\n"
-                "₹{price} mein 30 din jitni chahein baat kijiye — neeche button dabakar UPI se bharein."),
+                "₹{price} mein {days} din jitni chahein baat kijiye — neeche button dabakar UPI se bharein."),
     "claimed": ("धन्यवाद 🙏 आपका भुगतान देखा जा रहा है। पुष्टि होते ही सदस्यता शुरू हो जाएगी और आपके सवाल का जवाब मिलेगा।\n"
                 "अगर UPI ऐप में 12 अंकों का UTR नंबर दिखे, तो यहाँ भेज दीजिए (ज़रूरी नहीं)।",
                 "Dhanyavaad 🙏 Aapka bhugtaan dekha ja raha hai. Pushti hote hi sadasyata shuru ho jayegi aur aapke "
@@ -65,8 +83,8 @@ TEXT = {
                  "\"मैंने भेज दिया\" दबाइए। नीचे फिर से भरने का बटन है।",
                  "Maaf kijiye 🙏 Humein ₹{amount} ka bhugtaan abhi nahi mila. Agar aapne bheja hai, to kuch der baad "
                  "phir se \"Maine bhej diya\" dabaiye. Neeche phir se bharne ka button hai."),
-    "renew": ("आपकी सदस्यता {until} को पूरी हो रही है 🙏 चाहें तो अभी आगे बढ़ा लें — नए 30 दिन पुराने के बाद जुड़ेंगे।",
-              "Aapki sadasyata {until} ko poori ho rahi hai 🙏 Chahein to abhi aage badha lein — naye 30 din purane ke baad judenge."),
+    "renew": ("आपकी सदस्यता {until} को पूरी हो रही है 🙏 चाहें तो अभी आगे बढ़ा लें — नए दिन पुराने के बाद जुड़ेंगे।",
+              "Aapki sadasyata {until} ko poori ho rahi hai 🙏 Chahein to abhi aage badha lein — naye din purane ke baad judenge."),
     "minor_end": ("आपसे बात करके अच्छा लगा 🙏 आगे की सलाह के लिए अपने माता-पिता या किसी बड़े से बात कीजिए। "
                   "आपको ढेर सारी शुभकामनाएँ!",
                   "Aapse baat karke achha laga 🙏 Aage ki salah ke liye apne mata-pita ya kisi bade se baat kijiye. "
@@ -79,6 +97,14 @@ TEXT = {
     "delete_done": ("आपकी सारी जानकारी मिटा दी गई है 🙏 जब चाहें, फिर से बात कर सकते हैं।",
                     "Aapki saari jaankari mita di gayi hai 🙏 Jab chahein, phir se baat kar sakte hain."),
     "delete_cancel": ("ठीक है 🙏 आपकी जानकारी सुरक्षित है।", "Theek hai 🙏 Aapki jaankari surakshit hai."),
+    "refund": ("आपकी बात मैंने आगे पहुँचा दी है 🙏 इसे खुद देखा जाएगा और यहीं जवाब मिलेगा। थोड़ा धैर्य रखिए।",
+               "Aapki baat maine aage pahuncha di hai 🙏 Ise khud dekha jayega aur yahin jawab milega. "
+               "Thoda dhairya rakhiye."),
+    "break_chat": ("गुरुजी अभी पूजा में हैं 🙏 आपका सवाल मैंने संभाल कर रखा है — थोड़ी देर में यहीं जवाब मिलेगा।",
+                   "Guruji abhi pooja mein hain 🙏 Aapka sawaal maine sambhaal kar rakha hai — thodi der mein "
+                   "yahin jawab milega."),
+    "break_intake": ("गुरुजी अभी पूजा में हैं 🙏 थोड़ी देर बाद फिर से लिखिए।",
+                     "Guruji abhi pooja mein hain 🙏 Thodi der baad phir se likhiye."),
 }
 
 CHIPS = {
@@ -115,12 +141,78 @@ class ChatService:
                  upi_id: str | None = None, payee: str = "Guruji", days: int = 30, merchant: bool = False):
         self.store = store
         self.conversation = conversation or Conversation(geocoder=self._cached_geocode)
-        self.free_questions = free_questions
-        self.price = price
+        self.defaults = {"membership_price": price, "free_questions": free_questions, "membership_days": days,
+                         "bot_enabled": True, "posting_enabled": False}
         self.upi_id = upi_id.strip() if upi_id else None
         self.payee = payee
-        self.days = days
         self.merchant = merchant
+        self._cfg: tuple[float, dict] | None = None
+        self._cfg_lock = threading.Lock()
+
+    # ------------------------------------------------------------ owner's settings (⚙️ page)
+    def settings(self) -> dict:
+        """Defaults from Render, overridden by whatever the owner saved on the settings page."""
+        with self._cfg_lock:
+            if self._cfg and _time.monotonic() - self._cfg[0] < SETTINGS_CACHE_SECONDS:
+                return dict(self._cfg[1])
+            merged = dict(self.defaults)
+            try:
+                saved = self.store.get_settings()
+            except Exception:  # noqa: BLE001 — database hiccup: keep working with the defaults
+                log.exception("Could not read settings")
+                saved = {}
+            for key, value in saved.items():
+                if key in NUMBER_SETTINGS and isinstance(value, int) and not isinstance(value, bool):
+                    lo, hi = NUMBER_SETTINGS[key]
+                    merged[key] = min(max(value, lo), hi)
+                elif key in SWITCH_SETTINGS and isinstance(value, bool):
+                    merged[key] = value
+            self._cfg = (_time.monotonic(), merged)
+            return dict(merged)
+
+    def save_settings(self, changes: dict) -> tuple[dict, list[str]]:
+        """Check and save settings from the panel. Returns (new settings, problems)."""
+        problems = []
+        clean = {}
+        for key, value in changes.items():
+            if key in NUMBER_SETTINGS:
+                lo, hi = NUMBER_SETTINGS[key]
+                try:
+                    number = int(str(value).strip())
+                except ValueError:
+                    problems.append(key)
+                    continue
+                if not lo <= number <= hi:
+                    problems.append(key)
+                    continue
+                clean[key] = number
+            elif key in SWITCH_SETTINGS:
+                if not isinstance(value, bool):
+                    problems.append(key)
+                    continue
+                clean[key] = value
+        if not problems:
+            for key, value in clean.items():
+                self.store.set_setting(key, value)
+            with self._cfg_lock:
+                self._cfg = None
+        return self.settings(), problems
+
+    def _setter(key):  # noqa: N805 — small helper to build properties
+        def get(self):
+            return self.settings()[key]
+
+        def put(self, value):
+            self.defaults[key] = value
+            with self._cfg_lock:
+                self._cfg = None
+        return property(get, put)
+
+    price = _setter("membership_price")
+    free_questions = _setter("free_questions")
+    days = _setter("membership_days")
+    bot_enabled = _setter("bot_enabled")
+    del _setter
 
     # ------------------------------------------------------------ places (cached in the DB)
     def _cached_geocode(self, query: str) -> Place:
@@ -216,6 +308,15 @@ class ChatService:
             self.store.update_user(uid, state=state, **updates)
             return self._result(uid, new)
 
+        # 4b. Refund requests go straight to the owner — no AI, no arguing.
+        if REFUND_RX.search(text):
+            new.append(self.store.add_message(uid, "user", text))
+            if not any(a["kind"] == "refund" for a in self.store.alerts(uid)):
+                self.store.add_alert(uid, "refund", text[:300])
+            say(_t("refund", deva), flags=["refund"])
+            self.store.update_user(uid, state=state, **updates)
+            return self._result(uid, new)
+
         # Payment being checked: keep a UTR if they send one; hold questions until approval.
         open_pay = self.store.open_payment(uid)
         if open_pay and open_pay["status"] == "claimed" and not member_active(user):
@@ -245,11 +346,27 @@ class ChatService:
             if state.get("is_minor") or user.get("is_minor"):
                 say(_t("minor_end", deva), flags=["minor", "no_sale"])
             elif not upi.valid_upi_id(self.upi_id):
-                say(_t("paywall_soon", deva, price=self.price), flags=["paywall"])
+                say(_t("paywall_soon", deva, price=self.price, days=self.days), flags=["paywall"])
             else:
                 state["after_pay_question"] = text
-                say(_t("paywall", deva, price=self.price), flags=["paywall"])
+                say(_t("paywall", deva, price=self.price, days=self.days), flags=["paywall"])
                 new.append(self._pay_card(uid, deva))
+            self.store.update_user(uid, state=state, **updates)
+            return self._result(uid, new)
+
+        # 6b. Owner switched Guruji off: keep the question, answer it when switched on.
+        if not self.bot_enabled:
+            in_chat = state.get("step") == "chat"
+            new.append(self.store.add_message(uid, "user", text, status="queued" if in_chat else "ok"))
+            if in_chat:
+                held = state.get("queued_question")
+                state["queued_question"] = f"{held}\n{text}" if held else text
+                last = state.get("break_notice_at")
+                if not last or now().timestamp() - float(last) > 3600:
+                    state["break_notice_at"] = now().timestamp()
+                    say(_t("break_chat", deva), flags=["bot_off"])
+            else:
+                say(_t("break_intake", deva), flags=["bot_off"])
             self.store.update_user(uid, state=state, **updates)
             return self._result(uid, new)
 
@@ -270,7 +387,6 @@ class ChatService:
         """The UPI card in the chat. Reuses the person's open payment so the amount stays the same."""
         pay = self.store.open_payment(uid)
         if pay is None or pay["status"] != "pending":
-            from datetime import timedelta
             taken = self.store.open_amounts_since(now() - timedelta(days=7))
             pay = self.store.create_payment(uid, upi.choose_amount(self.price, taken), days=self.days)
         amount = upi.rupees(pay["amount_paise"])
@@ -283,7 +399,6 @@ class ChatService:
         """Once a day in the last 3 days of a membership: a gentle reminder with a pay card."""
         if not member_active(user) or not upi.valid_upi_id(self.upi_id):
             return []
-        from datetime import timedelta
         left = user["member_until"] - now()
         today = now().date().isoformat()
         if left > timedelta(days=3) or state.get("renew_day") == today:
@@ -312,7 +427,6 @@ class ChatService:
 
     def approve_payment(self, payment_id: int) -> bool:
         """Owner saw the money: start/extend membership and answer the waiting question."""
-        from datetime import timedelta
         pay = self.store.payment(payment_id)
         if not pay or pay["status"] in ("approved",):
             return False
@@ -329,7 +443,10 @@ class ChatService:
             self.store.add_message(uid, "guruji", _t("approved", deva, until=until.astimezone().strftime("%d-%m-%Y")))
             question = state.pop("after_pay_question", None)
             user = self.store.user(uid)
-            if question and state.get("step") == "chat" and not user.get("paused"):
+            if question and state.get("step") == "chat" and not user.get("paused") and not self.bot_enabled:
+                state["queued_question"] = question          # answered when Guruji is switched on again
+                self.store.update_user(uid, state=state)
+            elif question and state.get("step") == "chat" and not user.get("paused"):
                 turn = self.conversation.handle(state, question)
                 self._store_turn(user, turn)
                 self._save_state(user, turn, {})
@@ -400,8 +517,10 @@ class ChatService:
                 "waiting": self._waiting(fresh)}
 
     def retry_queued(self) -> int:
-        """Answer questions that arrived while every AI was busy. Called every minute."""
+        """Answer questions that arrived while every AI was busy (or Guruji was off). Called every minute."""
         answered = 0
+        if not self.bot_enabled:
+            return 0
         for user in self.store.users_with_queued():
             with self.store.locks.hold(user["id"]):
                 user = self.store.user(user["id"])
@@ -410,6 +529,7 @@ class ChatService:
                 turn = self.conversation.answer_queued(user.get("state") or {})
                 if turn is None or turn.queued:
                     continue
+                turn.state.pop("break_notice_at", None)
                 for m in self.store.messages(user["id"]):
                     if m["status"] == "queued":
                         self.store.set_message_status(m["id"], "ok")
@@ -433,5 +553,4 @@ class ChatService:
             self.store.resolve_alerts(user_id)
 
     def set_member_days(self, user_id: int, days: int) -> None:
-        from datetime import timedelta
         self.store.update_user(user_id, member_until=(now() + timedelta(days=days)) if days > 0 else None)

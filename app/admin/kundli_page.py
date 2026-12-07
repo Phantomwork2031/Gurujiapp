@@ -36,7 +36,7 @@ PAGE = """<!doctype html>
  .err {{ background: #ffe1e1; }}
  small {{ color: #666; }}
 </style></head><body>
-<header>🔮 कुंडली जाँच (सिर्फ़ आपके लिए)</header>
+<header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a>🔮 कुंडली जाँच (सिर्फ़ आपके लिए)</header>
 <main>
 <form method="get">
  <label>जन्म तिथि <small>(जैसे 15-08-1990)</small><input name="date" value="{date}" required></label>

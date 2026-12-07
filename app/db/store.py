@@ -20,7 +20,9 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+IST = ZoneInfo("Asia/Kolkata")
 log = logging.getLogger("guruji.store")
 
 SCHEMA_SQL = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
@@ -64,6 +66,7 @@ class MemoryStore:
         self._aids = itertools.count(1)
         self._pids = itertools.count(1)
         self.pays: list[dict] = []
+        self.kv: dict = {}
         self.locks = _UserLocks()
         self._lock = threading.Lock()
 
@@ -190,6 +193,60 @@ class MemoryStore:
 
     def open_amounts_since(self, since: datetime) -> set[int]:
         return {p["amount_paise"] for p in self.pays if p["status"] in ("pending", "claimed") and p["created_at"] >= since}
+
+    # ---- settings
+    def get_settings(self) -> dict:
+        return json.loads(json.dumps(self.kv))
+
+    def set_setting(self, key: str, value) -> None:
+        self.kv[key] = json.loads(json.dumps(value))
+
+    # ---- panel
+    def alerts_with_names(self, open_only: bool = True, limit: int = 200) -> list[dict]:
+        out = []
+        for a in reversed(self.alert_rows):
+            if open_only and a["resolved"]:
+                continue
+            out.append({**a, "name": (self.users.get(a["user_id"]) or {}).get("name")})
+        return out[:limit]
+
+    def resolve_alert(self, alert_id: int) -> None:
+        for a in self.alert_rows:
+            if a["id"] == alert_id:
+                a["resolved"] = True
+
+    def stats(self, days: int = 14) -> dict:
+        from collections import defaultdict
+        start = (now().astimezone(IST) - timedelta(days=days - 1)).date()
+        series = {start + timedelta(days=i): {"new_users": 0, "ai_replies": 0, "tokens": 0, "revenue_paise": 0}
+                  for i in range(days)}
+        providers: dict = defaultdict(lambda: {"replies": 0, "tokens": 0})
+        for u in self.users.values():
+            d = u["created_at"].astimezone(IST).date()
+            if d in series:
+                series[d]["new_users"] += 1
+        for m in self.msgs:
+            if not m.get("provider"):
+                continue
+            d = m["created_at"].astimezone(IST).date()
+            if d in series:
+                series[d]["ai_replies"] += 1
+                series[d]["tokens"] += m.get("tokens") or 0
+                providers[m["provider"]]["replies"] += 1
+                providers[m["provider"]]["tokens"] += m.get("tokens") or 0
+        for p in self.pays:
+            if p["status"] == "approved" and p.get("decided_at"):
+                d = p["decided_at"].astimezone(IST).date()
+                if d in series:
+                    series[d]["revenue_paise"] += p["amount_paise"]
+        return {
+            "users_total": len(self.users),
+            "members_active": sum(1 for u in self.users.values() if member_active(u)),
+            "paused_chats": sum(1 for u in self.users.values() if u.get("paused")),
+            "revenue_total_paise": sum(p["amount_paise"] for p in self.pays if p["status"] == "approved"),
+            "days": [{"day": d, **v} for d, v in sorted(series.items())],
+            "providers": [{"provider": k, **v} for k, v in sorted(providers.items())],
+        }
 
     # ---- places
     def geocode_get(self, query: str) -> dict | None:
@@ -360,6 +417,53 @@ class PgStore:
         rows = self._all("""select amount_paise from payments
                             where status in ('pending', 'claimed') and created_at >= %s""", (since,))
         return {r["amount_paise"] for r in rows}
+
+    # ---- settings
+    def get_settings(self) -> dict:
+        return {r["key"]: r["value"] for r in self._all("select key, value from settings")}
+
+    def set_setting(self, key: str, value) -> None:
+        from psycopg.types.json import Jsonb
+        self._run("""insert into settings (key, value) values (%s, %s)
+                     on conflict (key) do update set value = excluded.value, updated_at = now()""",
+                  (key, Jsonb(value)))
+
+    # ---- panel
+    def alerts_with_names(self, open_only: bool = True, limit: int = 200) -> list[dict]:
+        return self._all("select a.*, u.name from alerts a left join users u on u.id = a.user_id"
+                         + (" where not a.resolved" if open_only else "") + " order by a.id desc limit %s", (limit,))
+
+    def resolve_alert(self, alert_id: int) -> None:
+        self._run("update alerts set resolved = true where id = %s", (alert_id,))
+
+    def stats(self, days: int = 14) -> dict:
+        start = (now().astimezone(IST) - timedelta(days=days - 1)).date()
+        ist = "at time zone 'Asia/Kolkata'"
+        series = {r["day"]: dict(r) for r in self._all(f"""
+            with d as (select generate_series(%s::date, (now() {ist})::date, interval '1 day')::date as day)
+            select d.day,
+              (select count(*) from users u where (u.created_at {ist})::date = d.day) as new_users,
+              (select count(*) from messages m where m.provider is not null and (m.created_at {ist})::date = d.day) as ai_replies,
+              (select coalesce(sum(m.tokens), 0) from messages m
+                 where m.provider is not null and (m.created_at {ist})::date = d.day) as tokens,
+              (select coalesce(sum(p.amount_paise), 0) from payments p
+                 where p.status = 'approved' and (p.decided_at {ist})::date = d.day) as revenue_paise
+            from d order by d.day""", (start,))}
+        totals = self._one("""select
+            (select count(*) from users) as users_total,
+            (select count(*) from users where member_until > now()) as members_active,
+            (select count(*) from users where paused) as paused_chats,
+            (select coalesce(sum(amount_paise), 0) from payments where status = 'approved') as revenue_total_paise""")
+        providers = self._all("""select provider, count(*) as replies, coalesce(sum(tokens), 0) as tokens
+            from messages where provider is not null and (created_at at time zone 'Asia/Kolkata')::date >= %s
+            group by provider order by provider""", (start,))
+        days_out = [{"day": d, "new_users": int(v["new_users"]), "ai_replies": int(v["ai_replies"]),
+                     "tokens": int(v["tokens"]), "revenue_paise": int(v["revenue_paise"])} for d, v in series.items()]
+        return {"users_total": int(totals["users_total"]), "members_active": int(totals["members_active"]),
+                "paused_chats": int(totals["paused_chats"]), "revenue_total_paise": int(totals["revenue_total_paise"]),
+                "days": days_out,
+                "providers": [{"provider": r["provider"], "replies": int(r["replies"]), "tokens": int(r["tokens"])}
+                              for r in providers]}
 
     # ---- places
     def geocode_get(self, query: str) -> dict | None:

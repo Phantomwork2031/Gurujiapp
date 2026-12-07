@@ -167,6 +167,13 @@ Know this:
 
 ⚠ Money trap: none. Personal UPI has no fees.
 
+### Control panel (Stage 5)
+
+Open `https://<your-service>.onrender.com/admin` on your phone. Username `admin`, password =
+your `ADMIN_PASSWORD`. You stay logged in for 30 days. Price, membership days, free questions
+and the Guruji on/off switch are changed on the ⚙️ tab — no Render needed. (`MEMBERSHIP_PRICE`
+and `FREE_QUESTIONS` on Render are only the starting values; the ⚙️ tab wins.)
+
 ---
 
 ## 7. Nominatim (geocoding — no account)

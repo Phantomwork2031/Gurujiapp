@@ -6,7 +6,7 @@ Private pages for the owner (password-protected):
                           reply yourself (shown to the person as Guruji),
                           give or remove 30 days of membership
 
-Stage 5 turns this into the full control panel.
+Part of the control panel (bottom tabs: app/admin/layout.py).
 """
 
 from __future__ import annotations
@@ -85,18 +85,15 @@ def _badges(u: dict) -> str:
 def chat_list(request: Request) -> str:
     svc = _svc(request)
     users = svc.store.list_users(limit=200)
-    to_check = len(svc.store.payments(("claimed",)))
     rows = "".join(
         f'<a class="row" href="/admin/chats/{u["id"]}"><div class="top">'
         f'<span class="name">{escape(u.get("name") or "नया व्यक्ति")} <span class="when">#{u["id"]}</span></span>'
         f'<span class="when">{_when(u.get("last_at") or u.get("created_at"))}</span></div>'
         f'<div class="last">{escape((u.get("last_text") or "")[:90])}</div>{_badges(u)}</a>'
         for u in users) or '<div class="empty">अभी तक किसी ने बात नहीं की।</div>'
-    return f"<!doctype html><html lang='hi'><head>{STYLE}<title>बातचीत</title></head><body>" \
-           f"<header><b>💬 सारी बातचीत ({len(users)})</b>" \
-           f"<a href='/admin/payments'>💰{'<sup>' + str(to_check) + '</sup>' if to_check else ''}</a>" \
-           f"<a href='/admin/status'>🔌</a></header>{rows}" \
-           f"<script>setTimeout(() => location.reload(), 30000)</script></body></html>"
+    from app.admin.layout import page
+    body = rows + "<script>setTimeout(() => location.reload(), 30000)</script>"
+    return page("बातचीत", f"<b>💬 सारी बातचीत ({len(users)})</b>", body, "chats", svc.store)
 
 
 @router.get("/{user_id}", response_class=HTMLResponse)

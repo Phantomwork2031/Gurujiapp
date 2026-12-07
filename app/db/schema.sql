@@ -74,3 +74,10 @@ create table if not exists payments (
 );
 create index if not exists payments_status_idx on payments (status, id);
 create index if not exists payments_user_idx on payments (user_id, id);
+
+-- Stage 5: settings the owner changes from the control panel (price, switches...).
+create table if not exists settings (
+    key         text primary key,
+    value       jsonb not null,
+    updated_at  timestamptz not null default now()
+);
