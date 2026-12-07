@@ -90,29 +90,47 @@ def cmd_make(args) -> int:
     d = write_all(compute_day(day), router)
     link, label = link_and_label()
     voice_dir = Path(args.voice_dir)
+    key = os.environ.get("GEMINI_API_KEY")
     rows = []
     only = set(args.only.split(",")) if args.only else None
     for r in d.rashis:
         if only and r.slug not in only:
             continue
+        reading = read_aloud(r, key, out / "_work") if (key and not args.no_reading) else None
         files = {}
         for platform in PLATFORMS:
             name = file_name(r.index, r.slug, platform)
             voice = voice_dir / f"voice-{platform}.wav"
-            render_reel(d, r, platform, out / name, out / "_work", label, voice if voice.exists() else None)
+            render_reel(d, r, platform, out / name, out / "_work", label, voice if voice.exists() else None,
+                        reading)
             files[platform] = name
-            log.info("Made %s (%s)", name, r.source)
+            log.info("Made %s (%s%s)", name, r.source, ", read aloud" if reading else "")
         post_at = datetime.combine(day, time(FIRST_POST_HOUR), tzinfo=IST) + timedelta(hours=r.index)
         rows.append({"day": day.isoformat(), "rashi": r.index, "name_hi": r.name_hi, "text": r.text,
                      "source": r.source, "colour": r.colour, "number": r.number,
-                     "caption_fb": caption(d, r, link, "facebook"), "caption_ig": caption(d, r, link, "instagram"),
+                     "caption_fb": caption(d, r, f"{link}/fb", "facebook"),
+                     "caption_ig": caption(d, r, f"{link}/ig", "instagram"),
+                     "read_aloud": bool(reading),
                      "file_fb": files["facebook"], "file_ig": files["instagram"],
                      "post_at": post_at.astimezone(timezone.utc).isoformat()})
     (out / "manifest.json").write_text(json.dumps({"day": day.isoformat(), "reels": rows}, ensure_ascii=False,
                                                   indent=1))
     print(json.dumps({"day": day.isoformat(), "made": len(rows),
-                      "ai": sum(1 for r in rows if r["source"].startswith("ai"))}))
+                      "ai": sum(1 for r in rows if r["source"].startswith("ai")),
+                      "read_aloud": sum(1 for r in rows if r["read_aloud"])}))
     return 0
+
+
+def read_aloud(r, key: str, work: Path) -> Path | None:
+    """Guruji's voice reading this rashi's rashifal. None if the free voice isn't available today."""
+    from reels.voice import expected_seconds, speak
+    work.mkdir(parents=True, exist_ok=True)
+    text = f"{r.name_hi} राशि। {r.text}"
+    try:
+        return speak(text, key, work / f"read-{r.slug}.wav", tries=2, limits=expected_seconds(text))
+    except Exception as exc:  # noqa: BLE001 — no voice today: the reel still works with text + music
+        log.warning("No reading for %s: %s", r.slug, str(exc)[:200])
+        return None
 
 
 def _store():
@@ -175,7 +193,7 @@ def post_due(store, meta, download, at: datetime | None = None, limit: int = 2) 
         if not reel.get("fb_id"):
             try:
                 fields["fb_id"] = meta.post_facebook(download(reel["video_fb"]), reel["caption_fb"],
-                                                     comment=f"🙏 गुरुजी से बात करें 👉 {link_and_label()[0]}")
+                                                     comment=f"🙏 गुरुजी से बात करें 👉 {link_and_label()[0]}/fb")
             except PublishError as exc:
                 errors.append(str(exc))
         if meta.ig_user_id and not reel.get("ig_id"):
@@ -237,6 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--day")
     m.add_argument("--voice-dir", default="reels/voice")
     m.add_argument("--only", help="comma-separated slugs, e.g. mesh,singh (for testing)")
+    m.add_argument("--no-reading", action="store_true", help="don't read the rashifal aloud")
     r = sub.add_parser("record")
     r.add_argument("--manifest", default="out/manifest.json")
     r.add_argument("--base-url", required=True)

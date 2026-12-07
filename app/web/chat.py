@@ -2,6 +2,7 @@
 The public website: the chat page at "/" and the small API it talks to.
 
     GET  /             the WhatsApp-style chat page
+    GET  /fb, /ig, /wa, /go/<name>   counted short links (reels, bio, WhatsApp) → open the chat
     POST /api/open     start or continue a chat (returns the messages so far)
     POST /api/send     send one message, get Guruji's reply
     GET  /api/poll     fetch anything new (late AI answers, owner replies)
@@ -12,12 +13,13 @@ plus a cookie as backup) and sends it with every request.
 
 from __future__ import annotations
 
+import re
 import time
 from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 router = APIRouter()
@@ -69,19 +71,66 @@ def chat_page() -> str:
     return PAGE
 
 
+# ------------------------------------------------------------------ counted links
+SOURCE_RX = re.compile(r"^[a-z0-9]{1,12}$")
+BOT_UA = re.compile(r"bot|crawl|spider|facebookexternalhit|facebookcatalog|meta-externalagent|whatsapp|"
+                    r"telegram|preview|slurp|curl|wget|python|headless", re.IGNORECASE)
+
+
+def _count_and_open(request: Request, source: str) -> RedirectResponse:
+    source = source.lower()
+    if not SOURCE_RX.match(source):
+        source = "other"
+    svc = getattr(request.app.state, "chat", None)
+    # Link previews (Facebook/WhatsApp fetch the page to show a card) are not people — don't count them.
+    if svc is not None and not BOT_UA.search(request.headers.get("user-agent", "")):
+        try:
+            from datetime import datetime
+            from zoneinfo import ZoneInfo
+            svc.store.count_click(datetime.now(ZoneInfo("Asia/Kolkata")).date(), source)
+        except Exception:  # noqa: BLE001 — never block someone over a counter
+            pass
+    return RedirectResponse(f"/?s={source}", status_code=302, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/fb", include_in_schema=False)
+def link_fb(request: Request):
+    return _count_and_open(request, "fb")
+
+
+@router.get("/ig", include_in_schema=False)
+def link_ig(request: Request):
+    return _count_and_open(request, "ig")
+
+
+@router.get("/wa", include_in_schema=False)
+def link_wa(request: Request):
+    return _count_and_open(request, "wa")
+
+
+@router.get("/go/{source}", include_in_schema=False)
+def link_any(source: str, request: Request):
+    return _count_and_open(request, source)
+
+
 @router.get("/about", response_class=HTMLResponse)
 def about_page() -> str:
     # AGPL-3.0: the source code is offered to everyone who uses the service.
     return ABOUT.replace("__SOURCE__", SOURCE_CODE_URL)
 
 
+class OpenIn(BaseModel):
+    src: str | None = Field(default=None, max_length=12)
+
+
 @router.post("/api/open")
-def open_chat(request: Request, response: Response) -> dict:
+def open_chat(request: Request, response: Response, body: OpenIn | None = None) -> dict:
     svc = _service(request)
     token = _token(request)
     if not (token and svc.user_for(token)) and not _allow_new_chat(_client_ip(request)):
         raise HTTPException(429, "Too many new chats from this network")
-    token, user, msgs = svc.open(token)
+    src = body.src.lower() if body and body.src and SOURCE_RX.match(body.src.lower()) else None
+    token, user, msgs = svc.open(token, source=src)
     _set_cookie(request, response, token)
     from app.web.service import public_message
     fresh = svc.store.user(user["id"])

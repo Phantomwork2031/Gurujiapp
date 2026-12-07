@@ -28,7 +28,7 @@ log = logging.getLogger("guruji.store")
 SCHEMA_SQL = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
 
 USER_COLUMNS = ("name", "dob", "birth_time", "time_unknown", "place", "is_minor", "state",
-                "free_used", "member_until", "paused", "paused_reason", "last_seen")
+                "free_used", "member_until", "paused", "paused_reason", "last_seen", "source")
 
 
 def hash_token(token: str) -> str:
@@ -69,6 +69,7 @@ class MemoryStore:
         self.kv: dict = {}
         self.reel_rows: list[dict] = []
         self.reel_seq = 0
+        self.clicks: dict = {}
         self.locks = _UserLocks()
         self._lock = threading.Lock()
 
@@ -234,6 +235,29 @@ class MemoryStore:
         before = len(self.reel_rows)
         self.reel_rows = [r for r in self.reel_rows if r["day"] >= day]
         return before - len(self.reel_rows)
+
+    # ---- link counter
+    def count_click(self, day, source: str) -> None:
+        self.clicks[(day, source)] = self.clicks.get((day, source), 0) + 1
+
+    def link_stats(self, days: int = 14) -> list[dict]:
+        today = now().astimezone(IST).date()
+        out = {today - timedelta(days=i): {"clicks": {}, "chats": {}, "paid": {}} for i in range(days)}
+        for (d, src), n in self.clicks.items():
+            if d in out:
+                out[d]["clicks"][src] = out[d]["clicks"].get(src, 0) + n
+        for u in self.users.values():
+            d = u["created_at"].astimezone(IST).date()
+            if d in out:
+                src = u.get("source") or "direct"
+                out[d]["chats"][src] = out[d]["chats"].get(src, 0) + 1
+        for p in self.pays:
+            if p["status"] == "approved" and p.get("decided_at"):
+                d = p["decided_at"].astimezone(IST).date()
+                if d in out:
+                    src = (self.users.get(p["user_id"]) or {}).get("source") or "direct"
+                    out[d]["paid"][src] = out[d]["paid"].get(src, 0) + 1
+        return [{"day": d, **v} for d, v in sorted(out.items(), reverse=True)]
 
     # ---- settings
     def get_settings(self) -> dict:
@@ -491,6 +515,32 @@ class PgStore:
 
     def reels_delete_before(self, day) -> int:
         return len(self._all("delete from reels where day < %s returning id", (day,)))
+
+    # ---- link counter
+    def count_click(self, day, source: str) -> None:
+        self._run("""insert into link_clicks (day, source, clicks) values (%s, %s, 1)
+                     on conflict (day, source) do update set clicks = link_clicks.clicks + 1""", (day, source))
+
+    def link_stats(self, days: int = 14) -> list[dict]:
+        today = now().astimezone(IST).date()
+        start = today - timedelta(days=days - 1)
+        out = {start + timedelta(days=i): {"clicks": {}, "chats": {}, "paid": {}} for i in range(days)}
+        ist = "at time zone 'Asia/Kolkata'"
+        for r in self._all("select day, source, clicks from link_clicks where day >= %s", (start,)):
+            if r["day"] in out:
+                out[r["day"]]["clicks"][r["source"]] = int(r["clicks"])
+        for r in self._all(f"""select (created_at {ist})::date as day, coalesce(source, 'direct') as source, count(*) as n
+                               from users where (created_at {ist})::date >= %s group by 1, 2""", (start,)):
+            if r["day"] in out:
+                out[r["day"]]["chats"][r["source"]] = int(r["n"])
+        for r in self._all(f"""select (p.decided_at {ist})::date as day, coalesce(u.source, 'direct') as source,
+                                      count(*) as n
+                               from payments p left join users u on u.id = p.user_id
+                               where p.status = 'approved' and (p.decided_at {ist})::date >= %s group by 1, 2""",
+                           (start,)):
+            if r["day"] in out:
+                out[r["day"]]["paid"][r["source"]] = int(r["n"])
+        return [{"day": d, **v} for d, v in sorted(out.items(), reverse=True)]
 
     # ---- settings
     def get_settings(self) -> dict:

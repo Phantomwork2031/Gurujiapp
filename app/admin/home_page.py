@@ -40,6 +40,29 @@ def _sum(days: list[dict], key: str, last: int) -> int:
     return sum(d[key] for d in days[-last:])
 
 
+def link_table(store, days: int = 14) -> str:
+    try:
+        rows = store.link_stats(days)
+    except Exception:  # noqa: BLE001 — never break the home page over the counter
+        return ""
+    body, total = [], {"fb": 0, "ig": 0, "other": 0, "chats": 0, "paid": 0}
+    for r in rows:
+        fb, ig = r["clicks"].get("fb", 0), r["clicks"].get("ig", 0)
+        other = sum(n for k, n in r["clicks"].items() if k not in ("fb", "ig"))
+        chats, paid = sum(r["chats"].values()), sum(r["paid"].values())
+        for k, v in (("fb", fb), ("ig", ig), ("other", other), ("chats", chats), ("paid", paid)):
+            total[k] += v
+        d = r["day"]
+        body.append(f'<tr><td>{DAY_NAMES[d.weekday()]} {d.day}/{d.month}</td><td>{fb or "–"}</td><td>{ig or "–"}</td>'
+                    f'<td>{other or "–"}</td><td>{chats or "–"}</td><td>{paid or "–"}</td></tr>')
+    body.append(f'<tr style="font-weight:700"><td>Total</td><td>{total["fb"]}</td><td>{total["ig"]}</td>'
+                f'<td>{total["other"]}</td><td>{total["chats"]}</td><td>{total["paid"]}</td></tr>')
+    return (f'<div class="sec">LINK CLICKS ({days} DAYS)</div><table class="days"><tr><th>Day</th><th>Facebook</th>'
+            '<th>Instagram</th><th>Other</th><th>New chats</th><th>Paid</th></tr>' + "".join(body) + "</table>"
+            '<div style="margin:6px 12px 0;font-size:12.5px;color:#667781">Clicks = opens of your …/fb and …/ig links. '
+            'New chats / Paid = all new people that day, from any link.</div>')
+
+
 def build_home(svc) -> str:
     store = svc.store
     cfg = svc.settings()
@@ -103,6 +126,9 @@ def build_home(svc) -> str:
                     f'<td>{rupees_text(d["revenue_paise"]) if d["revenue_paise"] else "–"}</td></tr>')
     parts.append('<div class="sec">LAST 14 DAYS</div><table class="days"><tr><th>Day</th><th>New</th>'
                  '<th style="width:45%">Guruji replies</th><th>Earned</th></tr>' + "".join(rows) + "</table>")
+
+    # ---- link counter (…/fb, …/ig)
+    parts.append(link_table(store))
 
     # ---- AI usage
     prov = s["providers"]

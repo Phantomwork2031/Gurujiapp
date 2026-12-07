@@ -325,3 +325,76 @@ def test_voice_command_remakes_only_bad_clips(tmp_path, monkeypatch, capsys):
     from reels.render import ENDINGS
     assert made == [(ENDINGS["facebook"]["voice"], "voice-facebook.wav")]
     assert capsys.readouterr().out.strip().endswith("voice-facebook.wav")
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_reel_with_rashifal_read_aloud(tmp_path):
+    import subprocess
+
+    from reels import render
+    if not render.features.check("raqm"):
+        pytest.skip("libraqm not available")
+    d = rf.write_all(rf.compute_day(DAY))
+    reading, ending = tmp_path / "read.wav", tmp_path / "end.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=300:d=12", str(reading)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:d=4", str(ending)], check=True)
+    out = render.render_reel(d, d.rashis[3], "instagram", tmp_path / "r.mp4", tmp_path / "w", "x.com", ending,
+                             reading)
+    # text stays until the reading ends (0.7 + 12 + 0.9), then ending 0.5 + 4 + 1.3
+    assert 19.0 < render.duration(out) < 19.8
+
+
+def test_expected_voice_length():
+    from reels.voice import expected_seconds
+    lo, hi = expected_seconds(" ".join(["शब्द"] * 36))
+    assert 7 < lo < 9 and 24 < hi < 26
+
+
+# ------------------------------------------------------------------ link counter
+def test_link_counter(store):  # noqa: F811
+    today = datetime.now(IST).date()
+    for src in ("fb", "fb", "ig", "wa"):
+        store.count_click(today, src)
+    u = store.create_user("h1")
+    store.update_user(u["id"], source="fb")
+    store.create_user("h2")
+    pay = store.create_payment(u["id"], 29900)
+    store.update_payment(pay["id"], status="approved", decided_at=datetime.now(timezone.utc))
+    rows = store.link_stats(7)
+    assert len(rows) == 7 and rows[0]["day"] == today
+    assert rows[0]["clicks"] == {"fb": 2, "ig": 1, "wa": 1}
+    assert rows[0]["chats"] == {"fb": 1, "direct": 1} and rows[0]["paid"] == {"fb": 1}
+    assert rows[1]["clicks"] == {}
+
+
+def test_counted_links_open_the_chat(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.config import get_settings
+    from tests.test_stage3_chat import make
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw-123456")
+    get_settings.cache_clear()
+    from app.main import app
+    import app.web.chat as chat_mod
+    chat_mod._new_chats.clear()
+    with TestClient(app) as c:
+        svc, _ = make()
+        app.state.chat = svc
+        ua = {"user-agent": "Mozilla/5.0 (Linux; Android 14) Mobile"}
+        r = c.get("/fb", headers=ua, follow_redirects=False)
+        assert r.status_code == 302 and r.headers["location"] == "/?s=fb"
+        c.get("/ig", headers=ua, follow_redirects=False)
+        c.get("/go/YouTube", headers=ua, follow_redirects=False)
+        c.get("/go/bad!!name", headers=ua, follow_redirects=False)
+        c.get("/fb", headers={"user-agent": "facebookexternalhit/1.1"}, follow_redirects=False)   # preview bot
+        today = datetime.now(IST).date()
+        assert svc.store.link_stats(1)[0]["clicks"] == {"fb": 1, "ig": 1, "youtube": 1, "other": 1}
+        d = c.post("/api/open", json={"src": "fb"}).json()
+        user = svc.user_for(d["token"])
+        assert user["source"] == "fb"
+        c.post("/api/open", json={"src": "ig"})                    # same browser again: source unchanged
+        assert svc.user_for(d["token"])["source"] == "fb"
+        page = c.get("/admin", auth=("admin", "pw-123456")).text
+        assert "LINK CLICKS" in page and f"{today.day}/{today.month}" in page
+        assert "SRC" in c.get("/").text
+    get_settings.cache_clear()

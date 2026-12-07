@@ -352,10 +352,14 @@
   }
 
   // ---------- start
+  // Which counted link brought them (…/fb, …/ig); then tidy the address bar.
+  const SRC = new URLSearchParams(location.search).get('s');
+  if (SRC) { try { history.replaceState(null, '', '/'); } catch (e) {} }
+
   async function open() {
     token = store.get();
     try {
-      const d = await api('/api/open', { method: 'POST', body: '{}' });
+      const d = await api('/api/open', { method: 'POST', body: JSON.stringify(SRC ? { src: SRC } : {}) });
       token = d.token; store.set(token);
       render(d.messages); chips(d.chips); waiting = d.waiting;
     } catch (e) {

@@ -233,7 +233,7 @@ def duration(path: Path) -> float:
 
 # ------------------------------------------------------------------ video
 def render_reel(day: Day, r: RashiDay, platform: str, out: Path, work: Path, link_text: str,
-                voice: Path | None) -> Path:
+                voice: Path | None, reading: Path | None = None) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     element = ["fire", "earth", "air", "water"][r.index % 4]
     bg = work / f"bg-{element}.png"
@@ -250,16 +250,26 @@ def render_reel(day: Day, r: RashiDay, platform: str, out: Path, work: Path, lin
     music = tanpura(work / "tanpura.wav")
 
     has_voice = voice is not None and voice.exists()
+    has_reading = reading is not None and reading.exists()
     voice_len = duration(voice) if has_voice else 3.0
-    t1 = MAIN_SECONDS
+    read_start = 0.7
+    # with a reading, the text stays until Guruji has finished speaking
+    t1 = max(8.0, read_start + duration(reading) + 0.9) if has_reading else MAIN_SECONDS
     total = t1 + 0.5 + voice_len + END_PAD
     still = ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.2f}", "-i"]
     cmd = ["ffmpeg", "-y", "-v", "error",
            *still, str(bg), *still, str(md), *still, str(card), *still, str(end),
            "-i", str(music)]
+    next_input = 5
+    if has_reading:
+        cmd += ["-i", str(reading)]
+        read_idx, next_input = next_input, next_input + 1
     if has_voice:
         cmd += ["-i", str(voice)]
+        voice_idx = next_input
     delay = int((t1 + 0.5) * 1000)
+    rdelay = int(read_start * 1000)
+    music_vol = 0.45 if has_reading else 0.9
     graph = (
         "[1:v]format=rgba,rotate=a=t*0.05:c=none:ow=iw:oh=ih[m];"
         "[0:v][m]overlay=x=(W-w)/2:y=560-h/2:shortest=1[b1];"
@@ -267,12 +277,18 @@ def render_reel(day: Day, r: RashiDay, platform: str, out: Path, work: Path, lin
         "[b1][c]overlay=0:0[b2];"
         f"[3:v]format=rgba,fade=t=in:st={t1 - 0.2:.2f}:d=0.6:alpha=1[e];"
         "[b2][e]overlay=0:0,format=yuv420p[v];"
-        f"[4:a]atrim=0:{total:.2f},asetpts=N/SR/TB,volume=0.9,afade=t=in:st=0:d=1.2,"
+        f"[4:a]atrim=0:{total:.2f},asetpts=N/SR/TB,volume={music_vol},afade=t=in:st=0:d=1.2,"
         f"afade=t=out:st={total - 1.3:.2f}:d=1.3[mus]"
     )
+    mix = ["[mus]"]
+    if has_reading:
+        graph += f";[{read_idx}:a]aresample=48000,adelay={rdelay}|{rdelay},volume=1.8,apad[rd]"
+        mix.append("[rd]")
     if has_voice:
-        graph += (f";[5:a]aresample=48000,adelay={delay}|{delay},volume=1.8,apad[voc];"
-                  "[mus][voc]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
+        graph += f";[{voice_idx}:a]aresample=48000,adelay={delay}|{delay},volume=1.8,apad[voc]"
+        mix.append("[voc]")
+    if len(mix) > 1:
+        graph += f";{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0,alimiter=limit=0.95[a]"
     else:
         graph += ";[mus]anull[a]"
     cmd += ["-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", f"{total:.2f}",

@@ -1,6 +1,8 @@
 """
-The spoken ending of every reel, made ONCE with Google's Gemini voice
-(free tier — only 2 short clips are ever needed) and then reused daily.
+Google's Gemini voice (free tier):
+  - the spoken ending of every reel, made ONCE and reused daily;
+  - each day, the rashifal itself read aloud (12 short clips). If the free
+    voice allowance runs out, that reel simply goes out with text + music.
 
   Facebook:  "गुरुजी से बात करने के लिए, कमेंट में लिंक पर क्लिक करें।"
   Instagram: "गुरुजी से बात करने के लिए, प्रोफ़ाइल में लिंक पर क्लिक करें।"
@@ -35,7 +37,14 @@ def tts_models(key: str, http: httpx.Client) -> list[str]:
     return sorted(names, key=rank)
 
 
-def speak(text: str, key: str, out: Path, http: httpx.Client | None = None, tries: int = 3) -> Path:
+def expected_seconds(text: str) -> tuple[float, float]:
+    """Sensible length for Hindi speech (~2.5 words a second) — catches clips where extra words were read."""
+    words = len(text.split())
+    return max(1.5, words / 4.5), words / 1.6 + 2.5
+
+
+def speak(text: str, key: str, out: Path, http: httpx.Client | None = None, tries: int = 3,
+          limits: tuple[float, float] | None = None) -> Path:
     http = http or httpx.Client(timeout=90)
     errors = []
     models = tts_models(key, http) or ["gemini-2.5-flash-preview-tts"]
@@ -50,7 +59,7 @@ def speak(text: str, key: str, out: Path, http: httpx.Client | None = None, trie
         r = http.post(f"{API}/models/{model}:generateContent", json=body, headers={"x-goog-api-key": key})
         if r.status_code != 200:
             errors.append(f"{model}: {r.status_code} {r.text[:160]}")
-            broken.add(model)
+            broken.add(model)            # e.g. today's free voice allowance used up → try the next model
             continue
         try:
             part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
@@ -75,8 +84,9 @@ def speak(text: str, key: str, out: Path, http: httpx.Client | None = None, trie
                         "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-ac", "1", str(out)], check=True)
         raw.unlink(missing_ok=True)
         seconds = _seconds(out)
-        if not MIN_SECONDS <= seconds <= MAX_SECONDS:
-            errors.append(f"{model}: clip was {seconds:.1f}s (expected ~4s)")
+        lo, hi = limits or (MIN_SECONDS, MAX_SECONDS)
+        if not lo <= seconds <= hi:
+            errors.append(f"{model}: clip was {seconds:.1f}s (expected {lo:.0f}–{hi:.0f}s)")
             log.warning("Voice clip %.1fs — trying again", seconds)
             continue
         log.info("Voice made with %s → %s (%.1fs)", model, out.name, seconds)

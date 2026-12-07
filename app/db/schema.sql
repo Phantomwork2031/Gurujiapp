@@ -106,3 +106,12 @@ create table if not exists reels (
     unique (day, rashi)
 );
 create index if not exists reels_due on reels (status, post_at);
+
+-- Link counter: which link brought people (…/fb, …/ig), per day.
+alter table users add column if not exists source text;
+create table if not exists link_clicks (
+    day     date not null,
+    source  text not null,
+    clicks  integer not null default 0,
+    primary key (day, source)
+);

@@ -225,13 +225,13 @@ class ChatService:
         return place
 
     # ------------------------------------------------------------ session
-    def open(self, token: str | None) -> tuple[str, dict, list[dict]]:
-        """Find the person by their browser token, or start a new chat."""
+    def open(self, token: str | None, source: str | None = None) -> tuple[str, dict, list[dict]]:
+        """Find the person by their browser token, or start a new chat (remembering which link brought them)."""
         user = self.store.user_by_token(hash_token(token)) if token else None
         if user is None:
             token = secrets.token_urlsafe(32)
             user = self.store.create_user(hash_token(token))
-            self.store.update_user(user["id"], state=new_state())
+            self.store.update_user(user["id"], state=new_state(), **({"source": source} if source else {}))
             self.store.add_message(user["id"], "guruji", WELCOME_HI)
             user = self.store.user(user["id"])
         else:
