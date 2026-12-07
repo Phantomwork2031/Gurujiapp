@@ -398,3 +398,37 @@ def test_counted_links_open_the_chat(monkeypatch):
         assert "LINK CLICKS" in page and f"{today.day}/{today.month}" in page
         assert "SRC" in c.get("/").text
     get_settings.cache_clear()
+
+
+def test_meta_helper_turns_token_into_github_values(monkeypatch):
+    from app.admin import meta_page
+
+    def handler(request: httpx.Request):
+        p = request.url.path
+        q = dict(request.url.params)
+        if p.endswith("/oauth/access_token"):
+            assert q["grant_type"] == "fb_exchange_token" and q["client_id"] == "123456"
+            return httpx.Response(200, json={"access_token": "LONGUSER"})
+        if p.endswith("/me/accounts"):
+            assert q["access_token"] == "LONGUSER"
+            return httpx.Response(200, json={"data": [{"id": "999", "name": "Guruji", "access_token": "PAGETOKEN",
+                                                       "instagram_business_account": {"id": "178", "username": "guruji"}}]})
+        if p.endswith("/debug_token"):
+            assert q["access_token"] == "123456|abcdefghijk"
+            return httpx.Response(200, json={"data": {"expires_at": 0, "scopes": meta_page.NEEDED[:-1]}})
+        return httpx.Response(404)
+
+    body = meta_page.MetaIn(app_id="123456", app_secret="abcdefghijk", user_token="x" * 30)
+    out = meta_page.exchange(body, httpx.Client(transport=httpx.MockTransport(handler)))
+    p = out["pages"][0]
+    assert (p["id"], p["token"], p["ig_id"], p["never_expires"]) == ("999", "PAGETOKEN", "178", True)
+    assert p["missing"] == ["instagram_content_publish"]
+
+
+def test_privacy_page_public():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    with TestClient(app) as c:
+        page = c.get("/privacy").text
+        assert "Privacy Policy" in page and 'id="delete"' in page and "मेरी जानकारी मिटाएँ" in page

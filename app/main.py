@@ -27,6 +27,7 @@ from app.admin.home_page import router as admin_home_router
 from app.admin.kundli_page import router as admin_kundli_router
 from app.admin.login_page import router as admin_login_router
 from app.admin.payments_page import router as admin_payments_router
+from app.admin.meta_page import router as admin_meta_router
 from app.admin.reels_page import router as admin_reels_router
 from app.admin.settings_page import router as admin_settings_router
 from app.admin.status_page import router as admin_status_router
@@ -91,6 +92,7 @@ app.include_router(admin_home_router)
 app.include_router(admin_alerts_router)
 app.include_router(admin_settings_router)
 app.include_router(admin_reels_router)
+app.include_router(admin_meta_router)
 app.include_router(admin_chats_router)
 app.include_router(admin_payments_router)
 app.include_router(admin_kundli_router)

@@ -26,6 +26,7 @@ router = APIRouter()
 
 PAGE = (Path(__file__).parent / "chat_page.html").read_text(encoding="utf-8")
 ABOUT = (Path(__file__).parent / "about_page.html").read_text(encoding="utf-8")
+PRIVACY = (Path(__file__).parent / "privacy_page.html").read_text(encoding="utf-8").replace("__UPDATED__", "8 December 2026")
 COOKIE = "guruji_t"
 SOURCE_CODE_URL = "https://github.com/Phantomwork2031/Gurujiapp"
 
@@ -111,6 +112,12 @@ def link_wa(request: Request):
 @router.get("/go/{source}", include_in_schema=False)
 def link_any(source: str, request: Request):
     return _count_and_open(request, source)
+
+
+@router.get("/privacy", response_class=HTMLResponse)
+def privacy_page() -> str:
+    # Also the "data deletion instructions" page Meta asks for (…/privacy#delete).
+    return PRIVACY
 
 
 @router.get("/about", response_class=HTMLResponse)

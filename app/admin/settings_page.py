@@ -128,6 +128,8 @@ def build_settings(svc) -> str:
 <div class="box sw"><div class="txt"><b>Auto-post rashifal reels</b><span>One reel every hour, 6 AM–5 PM, to your Facebook page
  (+ Instagram). Needs the Meta keys on GitHub. When off, reels are still made — see 🎬 Reels.</span></div>
  <label class="tg"><input type="checkbox" id="post" {post_checked}><i></i></label></div>
+<a class="box" href="/admin/meta" style="display:block;text-decoration:none;color:#1877f2;font-weight:700">
+ 🔗 Connect Facebook & Instagram (get the keys for GitHub) →</a>
 
 <div class="sec">MEMBERSHIP</div>
 <form id="form"><div class="box">
