@@ -74,6 +74,12 @@ document.getElementById('bot').onchange = async (e) => {
   if (!s) el.checked = !el.checked; else paint(s.bot_enabled);
   el.disabled = false;
 };
+document.getElementById('post').onchange = async (e) => {
+  const el = e.target; el.disabled = true;
+  const s = await save({posting_enabled: el.checked});
+  if (!s) el.checked = !el.checked;
+  el.disabled = false;
+};
 document.getElementById('form').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
@@ -112,10 +118,16 @@ def build_settings(svc) -> str:
     upi_line = (f'<code>{escape(svc.upi_id)}</code> · {"business (pay button)" if svc.merchant else "personal (QR code)"}'
                 if upi_ok else '<span style="color:#b71c1c">not set — add <code>UPI_ID</code> on Render</span>')
     checked = "checked" if cfg["bot_enabled"] else ""
+    post_checked = "checked" if cfg["posting_enabled"] else ""
     body = f"""
 <div class="sec">GURUJI</div>
 <div class="box sw"><div class="txt"><b>Guruji for everyone</b><span id="botstate"></span></div>
  <label class="tg"><input type="checkbox" id="bot" {checked}><i></i></label></div>
+
+<div class="sec">REELS</div>
+<div class="box sw"><div class="txt"><b>Auto-post rashifal reels</b><span>One reel every hour, 6 AM–5 PM, to your Facebook page
+ (+ Instagram). Needs the Meta keys on GitHub. When off, reels are still made — see 🎬 Reels.</span></div>
+ <label class="tg"><input type="checkbox" id="post" {post_checked}><i></i></label></div>
 
 <div class="sec">MEMBERSHIP</div>
 <form id="form"><div class="box">
@@ -133,7 +145,6 @@ def build_settings(svc) -> str:
 <div class="box info">
  <div><span class="k">UPI:</span> {upi_line}</div>
  <div><span class="k">AI services:</span> {escape(", ".join(ai)) if ai else '<span style="color:#b71c1c">none</span>'}</div>
- <div><span class="k">Daily posts:</span> coming soon</div>
 </div>
 <a class="logout" href="/admin/logout">🚪 Log out</a>
 <div class="toast" id="toast"></div>{SCRIPT}"""

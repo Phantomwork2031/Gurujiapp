@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     meta_app_secret: SecretStr | None = None
     meta_page_id: str | None = None
     meta_page_access_token: SecretStr | None = None
+    meta_ig_user_id: str | None = None          # Instagram professional account linked to the page
+    reels_repo: str = "Phantomwork2031/Gurujiapp"   # where daily reel videos are stored (GitHub releases)
+    public_link: str | None = None              # link shown in reels; defaults to APP_BASE_URL
     graph_api_version: str = "v26.0"
 
     # --- Membership ----------------------------------------------------------

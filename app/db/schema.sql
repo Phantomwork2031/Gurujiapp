@@ -81,3 +81,28 @@ create table if not exists settings (
     value       jsonb not null,
     updated_at  timestamptz not null default now()
 );
+
+-- Stage 6: daily rashifal reels (made + posted by GitHub Actions, see reels/).
+create table if not exists reels (
+    id          bigserial primary key,
+    day         date not null,
+    rashi       smallint not null,              -- 0 = Mesh ... 11 = Meen
+    name_hi     text not null,
+    text        text not null,
+    source      text,                           -- ai:<provider> or fallback
+    colour      text,
+    number      smallint,
+    caption_fb  text,
+    caption_ig  text,
+    video_fb    text,                           -- public download link
+    video_ig    text,
+    post_at     timestamptz,
+    status      text not null default 'ready',  -- ready | posted | partial | failed | skipped
+    fb_id       text,
+    ig_id       text,
+    error       text,
+    posted_at   timestamptz,
+    created_at  timestamptz not null default now(),
+    unique (day, rashi)
+);
+create index if not exists reels_due on reels (status, post_at);

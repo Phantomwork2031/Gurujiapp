@@ -67,6 +67,8 @@ class MemoryStore:
         self._pids = itertools.count(1)
         self.pays: list[dict] = []
         self.kv: dict = {}
+        self.reel_rows: list[dict] = []
+        self.reel_seq = 0
         self.locks = _UserLocks()
         self._lock = threading.Lock()
 
@@ -193,6 +195,45 @@ class MemoryStore:
 
     def open_amounts_since(self, since: datetime) -> set[int]:
         return {p["amount_paise"] for p in self.pays if p["status"] in ("pending", "claimed") and p["created_at"] >= since}
+
+    # ---- reels (Stage 6)
+    def reel_save(self, row: dict) -> dict:
+        for r in self.reel_rows:
+            if r["day"] == row["day"] and r["rashi"] == row["rashi"]:
+                r.update(row, status="ready", fb_id=None, ig_id=None, error=None, posted_at=None)
+                return dict(r)
+        self.reel_seq += 1
+        r = {"id": self.reel_seq, "status": "ready", "fb_id": None, "ig_id": None, "error": None,
+             "posted_at": None, "created_at": now(), **row}
+        self.reel_rows.append(r)
+        return dict(r)
+
+    def reels_since(self, day) -> list[dict]:
+        rows = [dict(r) for r in self.reel_rows if r["day"] >= day]
+        return sorted(rows, key=lambda r: (r["day"], r["rashi"]), reverse=False)
+
+    def reel_due(self, at, day) -> dict | None:
+        rows = [r for r in self.reel_rows
+                if r["status"] in ("ready", "partial") and r["day"] == day and r["post_at"] <= at]
+        return dict(min(rows, key=lambda r: r["post_at"])) if rows else None
+
+    def reel_update(self, reel_id: int, **fields) -> None:
+        for r in self.reel_rows:
+            if r["id"] == reel_id:
+                r.update(fields)
+
+    def reels_skip_before(self, day) -> int:
+        n = 0
+        for r in self.reel_rows:
+            if r["day"] < day and r["status"] in ("ready", "partial"):
+                r["status"] = "skipped"
+                n += 1
+        return n
+
+    def reels_delete_before(self, day) -> int:
+        before = len(self.reel_rows)
+        self.reel_rows = [r for r in self.reel_rows if r["day"] >= day]
+        return before - len(self.reel_rows)
 
     # ---- settings
     def get_settings(self) -> dict:
@@ -417,6 +458,39 @@ class PgStore:
         rows = self._all("""select amount_paise from payments
                             where status in ('pending', 'claimed') and created_at >= %s""", (since,))
         return {r["amount_paise"] for r in rows}
+
+    # ---- reels (Stage 6)
+    REEL_FIELDS = ("day", "rashi", "name_hi", "text", "source", "colour", "number", "caption_fb", "caption_ig",
+                   "video_fb", "video_ig", "post_at")
+
+    def reel_save(self, row: dict) -> dict:
+        cols = [c for c in self.REEL_FIELDS if c in row]
+        updates = ", ".join(f"{c} = excluded.{c}" for c in cols if c not in ("day", "rashi"))
+        return self._one(f"""insert into reels ({", ".join(cols)}) values ({", ".join(["%s"] * len(cols))})
+            on conflict (day, rashi) do update set {updates}, status = 'ready', fb_id = null, ig_id = null,
+            error = null, posted_at = null returning *""", tuple(row[c] for c in cols))
+
+    def reels_since(self, day) -> list[dict]:
+        return self._all("select * from reels where day >= %s order by day, rashi", (day,))
+
+    def reel_due(self, at, day) -> dict | None:
+        return self._one("""select * from reels where status in ('ready', 'partial') and day = %s and post_at <= %s
+                            order by post_at limit 1""", (day, at))
+
+    def reel_update(self, reel_id: int, **fields) -> None:
+        allowed = {"status", "fb_id", "ig_id", "error", "posted_at", "video_fb", "video_ig"}
+        cols = [c for c in fields if c in allowed]
+        if cols:
+            self._run(f"update reels set {', '.join(f'{c} = %s' for c in cols)} where id = %s",
+                      (*[fields[c] for c in cols], reel_id))
+
+    def reels_skip_before(self, day) -> int:
+        rows = self._all("""update reels set status = 'skipped' where day < %s and status in ('ready', 'partial')
+                            returning id""", (day,))
+        return len(rows)
+
+    def reels_delete_before(self, day) -> int:
+        return len(self._all("delete from reels where day < %s returning id", (day,)))
 
     # ---- settings
     def get_settings(self) -> dict:

@@ -1,0 +1,108 @@
+# Every morning ~4:45 AM India time: write today's rashifal for all 12 rashis
+# and make 24 short videos (12 rashis × Facebook/Instagram endings).
+# Videos are stored as a GitHub release "reels-YYYY-MM-DD" (kept 7 days).
+# Runs on GitHub's free computers — never on the Render chat server.
+name: reels-daily
+
+on:
+  schedule:
+    - cron: "15 23 * * *"        # 23:15 UTC = 04:45 IST
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Date to make (YYYY-MM-DD). Empty = today (India time)."
+        required: false
+      only:
+        description: "Only these rashis, e.g. mesh,singh (for testing). Empty = all 12."
+        required: false
+
+permissions:
+  contents: write                # create the daily release
+  actions: write                 # keep the scheduled jobs switched on
+
+concurrency:
+  group: reels-daily
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      APP_BASE_URL: ${{ vars.APP_BASE_URL || 'https://ai-guruji-us.onrender.com' }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install video tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libfribidi0 libharfbuzz0b > /dev/null
+          pip install -q -r requirements.txt -r reels/requirements.txt
+
+      - name: Get the spoken ending (made once, then reused)
+        run: |
+          mkdir -p reels/voice
+          if ! gh release download reels-voice -D reels/voice -p 'voice-*.wav' 2>/dev/null; then
+            if [ -n "$GEMINI_API_KEY" ]; then
+              python -m reels.run voice --out reels/voice
+              gh release create reels-voice reels/voice/voice-*.wav --prerelease \
+                --title "Reel voice (spoken ending)" --notes "Made once by the reels-daily job. Delete this release to make a new voice."
+            else
+              echo "::warning::GEMINI_API_KEY is not set — reels will have no spoken ending."
+            fi
+          fi
+
+      - name: Write rashifal + make videos
+        env:
+          DAY_IN: ${{ github.event.inputs.day }}
+          ONLY_IN: ${{ github.event.inputs.only }}
+        run: |
+          DAY="$DAY_IN"
+          if [ -z "$DAY" ]; then DAY=$(TZ=Asia/Kolkata date +%F); fi
+          if ! [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Bad date: $DAY"; exit 1; fi
+          echo "DAY=$DAY" >> "$GITHUB_ENV"
+          if [ -n "$ONLY_IN" ]; then
+            python -m reels.run make --out out --day "$DAY" --only "$ONLY_IN"
+          else
+            python -m reels.run make --out out --day "$DAY"
+          fi
+
+      - name: Store videos (GitHub release)
+        run: |
+          TAG="reels-$DAY"
+          gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
+          cp out/manifest.json "out/rashifal-$DAY.json"
+          gh release create "$TAG" out/*.mp4 "out/rashifal-$DAY.json" --prerelease \
+            --title "Rashifal reels $DAY" --notes "Made automatically. Deleted after 7 days."
+          echo "BASE_URL=https://github.com/$REPO/releases/download/$TAG" >> "$GITHUB_ENV"
+
+      - name: Save in the database (for the admin panel + auto-posting)
+        run: python -m reels.run record --manifest out/manifest.json --base-url "$BASE_URL"
+
+      - name: Delete reels older than 7 days
+        run: |
+          CUTOFF=$(TZ=Asia/Kolkata date -d '7 days ago' +%F)
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep -E '^reels-[0-9]{4}-[0-9]{2}-[0-9]{2}$' |
+          while read -r tag; do
+            if [[ "${tag#reels-}" < "$CUTOFF" ]]; then gh release delete "$tag" -y --cleanup-tag; fi
+          done
+          python -m reels.run cleanup --keep-days 7
+
+      - name: Keep the scheduled jobs switched on
+        # GitHub pauses scheduled jobs in quiet public repos after 60 days; this re-enables them.
+        if: always()
+        run: |
+          for wf in reels-daily.yml reels-post.yml keep-awake.yml; do
+            gh api -X PUT "repos/$REPO/actions/workflows/$wf/enable" >/dev/null 2>&1 || true
+          done

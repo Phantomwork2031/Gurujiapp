@@ -27,6 +27,7 @@ from app.admin.home_page import router as admin_home_router
 from app.admin.kundli_page import router as admin_kundli_router
 from app.admin.login_page import router as admin_login_router
 from app.admin.payments_page import router as admin_payments_router
+from app.admin.reels_page import router as admin_reels_router
 from app.admin.settings_page import router as admin_settings_router
 from app.admin.status_page import router as admin_status_router
 from app.config import get_settings
@@ -77,7 +78,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AI Guruji",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
     # Hide the auto-generated API docs in production; keep them while developing.
     docs_url=None if settings.is_production else "/docs",
@@ -89,6 +90,7 @@ app.include_router(admin_login_router)          # the only /admin page without a
 app.include_router(admin_home_router)
 app.include_router(admin_alerts_router)
 app.include_router(admin_settings_router)
+app.include_router(admin_reels_router)
 app.include_router(admin_chats_router)
 app.include_router(admin_payments_router)
 app.include_router(admin_kundli_router)

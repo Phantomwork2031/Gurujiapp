@@ -13,6 +13,7 @@ TABS = [
     ("home", "/admin", "🏠", "Home"),
     ("chats", "/admin/chats", "💬", "Chats"),
     ("payments", "/admin/payments", "💰", "Payments"),
+    ("reels", "/admin/reels", "🎬", "Reels"),
     ("alerts", "/admin/alerts", "⚠️", "Alerts"),
     ("settings", "/admin/settings", "⚙️", "Settings"),
 ]
@@ -21,8 +22,8 @@ NAV_STYLE = """<style>
  body.tabs { padding-bottom: 74px; }
  nav.tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; background: #fff;
    border-top: 1px solid #dde1e3; padding-bottom: env(safe-area-inset-bottom); }
- nav.tabbar a { flex: 1; text-align: center; padding: 7px 0 8px; color: #54656f; text-decoration: none;
-   font-size: 12px; font-weight: 600; position: relative; }
+ nav.tabbar a { flex: 1; min-width: 0; text-align: center; padding: 7px 0 8px; color: #54656f; text-decoration: none;
+   font-size: 11.5px; font-weight: 600; position: relative; }
  nav.tabbar a .i { display: block; font-size: 21px; line-height: 1.25; }
  nav.tabbar a.on { color: #075e54; }
  nav.tabbar a.on::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px;

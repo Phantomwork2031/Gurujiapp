@@ -1,0 +1,235 @@
+"""
+The reel maker's commands (run by GitHub Actions, see .github/workflows/reels-*.yml):
+
+  python -m reels.run voice  --out reels/voice           make the spoken ending (once)
+  python -m reels.run make   --out out [--day 2026-12-09] write 12 rashifals + render 24 videos
+  python -m reels.run record --manifest out/manifest.json --base-url URL   save them in the database
+  python -m reels.run post                               post the next due reel (hourly)
+  python -m reels.run cleanup --keep-days 7              forget old reels
+
+Nothing here runs on the Render chat server, so making videos never slows Guruji down.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import sys
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+log = logging.getLogger("reels")
+IST = ZoneInfo("Asia/Kolkata")
+FIRST_POST_HOUR = 6          # 6 AM India time, then one reel every hour
+PLATFORMS = ("facebook", "instagram")
+
+
+def today_ist() -> date:
+    return datetime.now(IST).date()
+
+
+def link_and_label() -> tuple[str, str]:
+    from app.config import get_settings
+    s = get_settings()
+    link = (s.public_link or s.app_base_url).rstrip("/")
+    label = link.split("://", 1)[-1]
+    return link, label
+
+
+def file_name(rashi_index: int, slug: str, platform: str) -> str:
+    return f"{rashi_index + 1:02d}-{slug}-{platform}.mp4"
+
+
+# ------------------------------------------------------------------ commands
+def cmd_voice(args) -> int:
+    from reels.voice import make_voices
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        log.error("GEMINI_API_KEY is not set — can't make the voice.")
+        return 1
+    for p in make_voices(key, Path(args.out)):
+        print(p)
+    return 0
+
+
+def cmd_make(args) -> int:
+    from app.brain.llm import LLMRouter
+    from app.config import get_settings
+    from reels.rashifal import caption, compute_day, write_all
+    from reels.render import check_tools, render_reel
+
+    check_tools()
+    day = date.fromisoformat(args.day) if args.day else today_ist()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    settings = get_settings()
+    router = LLMRouter.from_settings(settings) if (settings.gemini_api_key or settings.groq_api_key
+                                                   or settings.openrouter_api_key) else None
+    if router is None:
+        log.warning("No AI key — using the ready-made lines built from today's planets.")
+    d = write_all(compute_day(day), router)
+    link, label = link_and_label()
+    voice_dir = Path(args.voice_dir)
+    rows = []
+    only = set(args.only.split(",")) if args.only else None
+    for r in d.rashis:
+        if only and r.slug not in only:
+            continue
+        files = {}
+        for platform in PLATFORMS:
+            name = file_name(r.index, r.slug, platform)
+            voice = voice_dir / f"voice-{platform}.wav"
+            render_reel(d, r, platform, out / name, out / "_work", label, voice if voice.exists() else None)
+            files[platform] = name
+            log.info("Made %s (%s)", name, r.source)
+        post_at = datetime.combine(day, time(FIRST_POST_HOUR), tzinfo=IST) + timedelta(hours=r.index)
+        rows.append({"day": day.isoformat(), "rashi": r.index, "name_hi": r.name_hi, "text": r.text,
+                     "source": r.source, "colour": r.colour, "number": r.number,
+                     "caption_fb": caption(d, r, link, "facebook"), "caption_ig": caption(d, r, link, "instagram"),
+                     "file_fb": files["facebook"], "file_ig": files["instagram"],
+                     "post_at": post_at.astimezone(timezone.utc).isoformat()})
+    (out / "manifest.json").write_text(json.dumps({"day": day.isoformat(), "reels": rows}, ensure_ascii=False,
+                                                  indent=1))
+    print(json.dumps({"day": day.isoformat(), "made": len(rows),
+                      "ai": sum(1 for r in rows if r["source"].startswith("ai"))}))
+    return 0
+
+
+def _store():
+    from app.config import get_settings
+    from app.db.store import PgStore, make_store
+    dsn = get_settings().database_dsn()
+    if not dsn:
+        return None
+    store = make_store(dsn)
+    if not isinstance(store, PgStore):
+        return None
+    store.init()
+    return store
+
+
+def cmd_record(args) -> int:
+    store = _store()
+    if store is None:
+        log.warning("No database settings — reels are only in the GitHub release.")
+        return 0
+    data = json.loads(Path(args.manifest).read_text())
+    base = args.base_url.rstrip("/")
+    for row in data["reels"]:
+        store.reel_save({**{k: row[k] for k in ("rashi", "name_hi", "text", "source", "colour", "number",
+                                               "caption_fb", "caption_ig")},
+                         "day": date.fromisoformat(row["day"]),
+                         "post_at": datetime.fromisoformat(row["post_at"]),
+                         "video_fb": f"{base}/{row['file_fb']}", "video_ig": f"{base}/{row['file_ig']}"})
+    print(f"Saved {len(data['reels'])} reels for {data['day']}")
+    return 0
+
+
+def meta_from_env():
+    from app.config import get_settings
+    from reels.publish import Meta
+    s = get_settings()
+    if not (s.meta_page_id and s.meta_page_access_token):
+        return None
+    return Meta(s.meta_page_id, s.meta_page_access_token.get_secret_value(), s.meta_ig_user_id,
+                s.graph_api_version)
+
+
+def post_due(store, meta, download, at: datetime | None = None, limit: int = 2) -> list[str]:
+    """Post up to `limit` reels whose time has come. Returns what happened (for the log)."""
+    from reels.publish import PublishError
+
+    at = at or datetime.now(timezone.utc)
+    day = at.astimezone(IST).date()
+    skipped = store.reels_skip_before(day)
+    done = [f"skipped {skipped} old reels"] if skipped else []
+    if not store.get_settings().get("posting_enabled", False):
+        return done + ["auto-posting is OFF in the admin settings"]
+    if meta is None:
+        return done + ["Meta keys are not set"]
+    for _ in range(limit):
+        reel = store.reel_due(at, day)
+        if reel is None:
+            break
+        errors, fields = [], {}
+        if not reel.get("fb_id"):
+            try:
+                fields["fb_id"] = meta.post_facebook(download(reel["video_fb"]), reel["caption_fb"],
+                                                     comment=f"🙏 गुरुजी से बात करें 👉 {link_and_label()[0]}")
+            except PublishError as exc:
+                errors.append(str(exc))
+        if meta.ig_user_id and not reel.get("ig_id"):
+            try:
+                fields["ig_id"] = meta.post_instagram(download(reel["video_ig"]), reel["caption_ig"])
+            except PublishError as exc:
+                errors.append(str(exc))
+        fb_ok = bool(fields.get("fb_id") or reel.get("fb_id"))
+        ig_posted = bool(fields.get("ig_id") or reel.get("ig_id"))
+        if fb_ok and (ig_posted or not meta.ig_user_id):
+            status = "posted"
+        elif reel.get("error"):           # second failure → give up on this one
+            status = "failed"
+        else:
+            status = "partial" if (fb_ok or ig_posted) else "ready"   # try once more next hour
+        store.reel_update(reel["id"], status=status, error="; ".join(errors)[:500] or None,
+                          posted_at=datetime.now(timezone.utc) if status == "posted" else None, **fields)
+        done.append(f"{reel['name_hi']}: {status}" + (f" ({'; '.join(errors)})" if errors else ""))
+        if status in ("ready", "partial"):
+            break                          # don't hammer Meta after an error
+    return done
+
+
+def cmd_post(args) -> int:
+    import httpx
+    store = _store()
+    if store is None:
+        log.warning("No database settings — nothing to post.")
+        return 0
+    http = httpx.Client(timeout=120, follow_redirects=True)
+
+    def download(url: str) -> bytes:
+        r = http.get(url)
+        r.raise_for_status()
+        return r.content
+
+    for line in post_due(store, meta_from_env(), download):
+        print(line)
+    return 0
+
+
+def cmd_cleanup(args) -> int:
+    store = _store()
+    if store is None:
+        return 0
+    n = store.reels_delete_before(today_ist() - timedelta(days=args.keep_days))
+    print(f"Removed {n} old reels from the database")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    p = argparse.ArgumentParser(prog="reels")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("voice")
+    v.add_argument("--out", default="reels/voice")
+    m = sub.add_parser("make")
+    m.add_argument("--out", default="out")
+    m.add_argument("--day")
+    m.add_argument("--voice-dir", default="reels/voice")
+    m.add_argument("--only", help="comma-separated slugs, e.g. mesh,singh (for testing)")
+    r = sub.add_parser("record")
+    r.add_argument("--manifest", default="out/manifest.json")
+    r.add_argument("--base-url", required=True)
+    sub.add_parser("post")
+    c = sub.add_parser("cleanup")
+    c.add_argument("--keep-days", type=int, default=7)
+    args = p.parse_args(argv)
+    return {"voice": cmd_voice, "make": cmd_make, "record": cmd_record, "post": cmd_post,
+            "cleanup": cmd_cleanup}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

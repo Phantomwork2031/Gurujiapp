@@ -1,0 +1,3 @@
+# Extra tools only for the reel maker (runs on GitHub Actions, not on Render).
+pillow>=11,<13
+numpy>=2,<3

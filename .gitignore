@@ -22,3 +22,7 @@ media/out/
 .idea/
 .DS_Store
 Thumbs.db
+
+# reel maker scratch files
+out/
+reels/voice/
