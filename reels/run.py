@@ -16,6 +16,7 @@ import argparse
 import json
 import logging
 import os
+import subprocess
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -105,6 +106,9 @@ def cmd_make(args) -> int:
                         reading)
             files[platform] = name
             log.info("Made %s (%s%s)", name, r.source, ", read aloud" if reading else "")
+        thumb = f"{r.index + 1:02d}-{r.slug}.jpg"            # small picture for the admin panel
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "4", "-i", str(out / files["facebook"]), "-frames:v", "1",
+                        "-vf", "scale=360:-2", "-q:v", "5", str(out / thumb)], check=False)
         post_at = datetime.combine(day, time(FIRST_POST_HOUR), tzinfo=IST) + timedelta(hours=r.index)
         rows.append({"day": day.isoformat(), "rashi": r.index, "name_hi": r.name_hi, "text": r.text,
                      "source": r.source, "colour": r.colour, "number": r.number,

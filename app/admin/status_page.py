@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 
 from app.admin.auth import require_admin
+from app.admin.theme import theme_page
 from app.config import get_settings
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
@@ -115,7 +116,7 @@ def status_page() -> str:
     rows.append(_row(*check_places()))
     rows.append(_row(s.upi_id is not None if s.upi_id else None, "UPI ID", "set" if s.upi_id else "not set"))
 
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+    return theme_page(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Status — Guruji</title>
 <style>
  body {{ margin: 0; font-family: system-ui, "Noto Sans Devanagari", sans-serif; background: #efeae2; }}
@@ -128,4 +129,4 @@ def status_page() -> str:
 <header><a href="/admin" style="color:inherit;text-decoration:none;margin-right:10px">←</a>🔌 Is everything connected?</header>
 <table>{''.join(rows)}</table>
 <p>Reload the page to check again. After changing anything on Render, wait about 3 minutes.</p>
-</body></html>"""
+</body></html>""")

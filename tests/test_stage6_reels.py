@@ -280,7 +280,11 @@ def test_admin_reels_page(monkeypatch):
         today = datetime.now(IST).date()
         svc.store.reel_save(_row(today, 4, 10))
         page = c.get("/admin/reels", auth=auth).text
-        assert "सिंह" in page and "Auto-posting is <b>OFF</b>" in page and "https://x/4-fb.mp4" in page
+        assert "सिंह" in page and "Auto-posting is <b>OFF</b>" in page and "/admin/reels/media/" in page
+        rid = svc.store.reels_since(today)[0]["id"]
+        assert c.get(f"/admin/reels/media/{rid}/fb", auth=auth).status_code == 404    # only GitHub links are streamed
+        assert c.get(f"/admin/reels/media/{rid}/exe", auth=auth).status_code == 404
+        assert "Today's reels: 1 made" in c.get("/admin", auth=auth).text
         assert c.post("/admin/settings", auth=auth, json={"posting_enabled": True}).json()["ok"]
         assert "Auto-posting is <b>ON</b>" in c.get("/admin/reels", auth=auth).text
         assert 'id="post" checked' in c.get("/admin/settings", auth=auth).text
@@ -432,3 +436,57 @@ def test_privacy_page_public():
     with TestClient(app) as c:
         page = c.get("/privacy").text
         assert "Privacy Policy" in page and 'id="delete"' in page and "मेरी जानकारी मिटाएँ" in page
+
+
+def test_media_proxy_streams_and_seeks(monkeypatch):
+    """Videos are streamed from GitHub so they play on phones; Range requests pass through for seeking."""
+    from fastapi.testclient import TestClient
+
+    from app.admin import reels_page
+    from app.config import get_settings
+    from tests.test_stage3_chat import make
+    blob = bytes(range(256)) * 40
+    real = httpx.AsyncClient
+
+    def handler(request: httpx.Request):
+        if request.url.host == "github.com":
+            return httpx.Response(302, headers={"location": "https://objects.example/file"})
+        rng = request.headers.get("range")
+        if rng:
+            a, b = rng.removeprefix("bytes=").split("-")
+            part = blob[int(a):int(b) + 1]
+            return httpx.Response(206, stream=httpx.ByteStream(part), headers={
+                "content-range": f"bytes {a}-{b}/{len(blob)}", "content-length": str(len(part))})
+        return httpx.Response(200, stream=httpx.ByteStream(blob), headers={"content-length": str(len(blob))})
+
+    monkeypatch.setattr(reels_page.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw-123456")
+    get_settings.cache_clear()
+    from app.main import app
+    with TestClient(app) as c:
+        svc, _ = make()
+        app.state.chat = svc
+        row = svc.store.reel_save({**_row(DAY, 0, 6), "video_fb": "https://github.com/o/r/releases/download/t/01-mesh-facebook.mp4"})
+        auth = ("admin", "pw-123456")
+        r = c.get(f"/admin/reels/media/{row['id']}/fb", auth=auth)
+        assert r.status_code == 200 and r.content == blob and r.headers["content-type"] == "video/mp4"
+        r = c.get(f"/admin/reels/media/{row['id']}/fb", auth=auth, headers={"range": "bytes=10-19"})
+        assert r.status_code == 206 and r.content == blob[10:20] and r.headers["content-range"].startswith("bytes 10-19/")
+        r = c.get(f"/admin/reels/media/{row['id']}/fb?dl=1", auth=auth)
+        assert 'filename="01-mesh-facebook.mp4"' in r.headers["content-disposition"]
+        r = c.get(f"/admin/reels/media/{row['id']}/jpg", auth=auth)
+        assert r.headers["content-type"] == "image/jpeg"
+        assert c.get(f"/admin/reels/media/{row['id']}/fb").status_code == 401             # needs login
+    get_settings.cache_clear()
+
+
+def test_dark_mode_theming():
+    from app.admin.theme import themed, theme_page
+    css = ".a { background: #fff; color: #fff; border-bottom: 1px solid #eee; } .b{color:#667781}"
+    out = themed(css)
+    assert "background: var(--card)" in out and "color: #fff" in out and "var(--line)" in out
+    assert "color:var(--muted)" in out
+    assert themed("background-color: #ffe1e1; color-scheme: dark") == "background-color: var(--red-bg); color-scheme: dark"
+    html = theme_page("<html><head></head><body><header>x</header></body></html>")
+    assert "prefers-color-scheme: dark" in html and "themebtn" in html

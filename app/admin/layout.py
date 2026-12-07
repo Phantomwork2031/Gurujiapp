@@ -8,6 +8,7 @@ from __future__ import annotations
 from html import escape
 
 from app.admin.chats_page import STYLE
+from app.admin.theme import theme_page
 
 TABS = [
     ("home", "/admin", "🏠", "Home"),
@@ -39,7 +40,7 @@ NAV_STYLE = """<style>
    border-radius: 12px; color: inherit; text-decoration: none; font-size: 15.5px; }
  .todo b { margin-left: auto; font-size: 17px; }
  .todo.hot { background: #fff4e5; } .todo.red { background: #ffe1e1; color: #8e0000; }
- .ok { background: #d9fdd3; color: #0b6b3a; margin: 6px 10px; padding: 13px 14px; border-radius: 12px; font-size: 15px; }
+ .allgood { background: #d9fdd3; color: #0b6b3a; margin: 6px 10px; padding: 13px 14px; border-radius: 12px; font-size: 15px; }
  .off { background: #b71c1c; color: #fff; margin: 10px; padding: 13px 14px; border-radius: 12px; font-size: 15.5px;
    display: block; text-decoration: none; }
  table.days { width: calc(100% - 20px); margin: 0 10px; border-collapse: collapse; background: #fff; border-radius: 12px;
@@ -78,8 +79,9 @@ def badge_counts(store) -> dict:
 
 def page(title: str, header: str, body: str, active: str, store=None, extra_head: str = "") -> str:
     counts = badge_counts(store) if store is not None else {}
-    return (f'<!doctype html><html lang="en"><head>{STYLE}{NAV_STYLE}{extra_head}<title>{escape(title)}</title></head>'
-            f'<body class="tabs"><header>{header}</header>{body}{nav(active, counts)}</body></html>')
+    return theme_page(f'<!doctype html><html lang="en"><head>{STYLE}{NAV_STYLE}{extra_head}<title>{escape(title)}</title>'
+                      f'</head><body class="tabs"><header>{header}</header><main class="page">{body}</main>'
+                      f'{nav(active, counts)}</body></html>')
 
 
 def rupees_text(paise: int) -> str:

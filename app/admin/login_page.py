@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.admin import auth
+from app.admin.theme import theme_page
 
 router = APIRouter(prefix="/admin")
 
@@ -77,7 +78,7 @@ def login_page(request: Request, next: str | None = None):
     if auth.read_session(request.cookies.get(auth.COOKIE)):
         return RedirectResponse(auth.safe_next(next), status_code=303)
     target = json.dumps(auth.safe_next(next)).replace("<", "\\u003c")
-    return HTMLResponse(LOGIN_HTML.replace("__NEXT__", target),
+    return HTMLResponse(theme_page(LOGIN_HTML.replace("__NEXT__", target), button=False),
                         headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
 
 

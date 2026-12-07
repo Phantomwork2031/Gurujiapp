@@ -91,7 +91,7 @@ def build_alerts(svc, show_all: bool) -> str:
     if rows:
         parts.append("".join(_card(a) for a in rows))
     elif not stale:
-        parts.append('<div class="ok">✅ No alerts — all good</div>')
+        parts.append('<div class="allgood">✅ No alerts — all good</div>')
     parts.append('<a class="toggle" href="/admin/alerts">Show open alerts only</a>' if show_all
                  else '<a class="toggle" href="/admin/alerts?all=1">Show old alerts too</a>')
     open_count = sum(1 for a in rows if not a.get("resolved"))

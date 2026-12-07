@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 
 from app.admin.auth import require_admin
+from app.admin.theme import theme_page
 from app.kundli import GeocoderUnavailable, PlaceNotFound, make_kundli
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
@@ -83,4 +84,4 @@ def _render_result(date_text: str, time_text: str, place_text: str) -> str:
 @router.get("/kundli", response_class=HTMLResponse)
 def kundli_page(date: str = "", time: str = "", place: str = "") -> str:
     result = _render_result(date, time, place) if date and place else ""
-    return PAGE.format(date=escape(date), time=escape(time), place=escape(place), result=result)
+    return theme_page(PAGE.format(date=escape(date), time=escape(time), place=escape(place), result=result))

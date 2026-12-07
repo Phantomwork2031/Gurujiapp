@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.admin.auth import require_admin
+from app.admin.theme import theme_page
 from app.brain.conversation import Conversation, new_state
 from app.brain.prompt import WELCOME_HI
 
@@ -42,7 +43,7 @@ def status() -> dict:
 
 @router.get("", response_class=HTMLResponse)
 def page() -> str:
-    return PAGE.replace("__WELCOME__", WELCOME_HI.replace("\n", "<br>"))
+    return theme_page(PAGE.replace("__WELCOME__", WELCOME_HI.replace("\n", "<br>")))
 
 
 PAGE = """<!doctype html>

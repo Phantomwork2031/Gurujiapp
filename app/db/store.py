@@ -209,6 +209,9 @@ class MemoryStore:
         self.reel_rows.append(r)
         return dict(r)
 
+    def reel(self, reel_id: int) -> dict | None:
+        return next((dict(r) for r in self.reel_rows if r["id"] == reel_id), None)
+
     def reels_since(self, day) -> list[dict]:
         rows = [dict(r) for r in self.reel_rows if r["day"] >= day]
         return sorted(rows, key=lambda r: (r["day"], r["rashi"]), reverse=False)
@@ -493,6 +496,9 @@ class PgStore:
         return self._one(f"""insert into reels ({", ".join(cols)}) values ({", ".join(["%s"] * len(cols))})
             on conflict (day, rashi) do update set {updates}, status = 'ready', fb_id = null, ig_id = null,
             error = null, posted_at = null returning *""", tuple(row[c] for c in cols))
+
+    def reel(self, reel_id: int) -> dict | None:
+        return self._one("select * from reels where id = %s", (reel_id,))
 
     def reels_since(self, day) -> list[dict]:
         return self._all("select * from reels where day >= %s order by day, rashi", (day,))

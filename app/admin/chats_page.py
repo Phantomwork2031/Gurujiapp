@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.admin.auth import require_admin
+from app.admin.theme import theme_page
 from app.db.store import member_active
 
 router = APIRouter(prefix="/admin/chats", dependencies=[Depends(require_admin)])
@@ -139,7 +140,7 @@ def chat_detail(user_id: int, request: Request) -> str:
                  else '<button class="btn pause" onclick="act(\'pause\')">⏸ Pause Guruji</button>')
     mem_btn = ('<button class="btn mem" onclick="act(\'unmember\')">Remove membership</button>' if member_active(u)
                else '<button class="btn mem" onclick="act(\'member\')">⭐ Give membership</button>')
-    return f"""<!doctype html><html lang="en"><head>{STYLE}<title>{escape(u.get("name") or "chat")}</title></head><body>
+    return theme_page(f"""<!doctype html><html lang="en"><head>{STYLE}<title>{escape(u.get("name") or "chat")}</title></head><body>
 <header><a href="/admin/chats">←</a><b>{escape(u.get("name") or "New person")}</b></header>
 <div class="card">{details}</div>{alerts}{pay_html}
 <div class="wrap" id="wrap">{''.join(bubbles)}</div>
@@ -157,7 +158,7 @@ def chat_detail(user_id: int, request: Request) -> str:
    if (r.ok) location.reload(); else alert('Failed: ' + r.status);
  }}
  setTimeout(() => {{ if (!document.getElementById('reply').value) location.reload(); }}, 20000);
-</script></body></html>"""
+</script></body></html>""")
 
 
 class ActionIn(BaseModel):

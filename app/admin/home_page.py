@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from html import escape
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -13,7 +14,10 @@ from starlette.concurrency import run_in_threadpool
 
 from app.admin.auth import require_admin
 from app.admin.layout import page, rupees_text
+
 from app.db.store import now
+
+IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
@@ -94,8 +98,18 @@ def build_home(svc) -> str:
         todo.append(f'<a class="todo" href="/admin/chats">⏸ Paused chats<b>{s["paused_chats"]}</b></a>')
     if queued:
         todo.append(f'<a class="todo" href="/admin/chats">🕓 Replies pending (will send automatically)<b>{queued}</b></a>')
+    try:
+        today_reels = store.reels_since(now().astimezone(IST).date())
+    except Exception:  # noqa: BLE001
+        today_reels = []
+    if today_reels:
+        posted = sum(1 for r in today_reels if r["status"] == "posted")
+        todo.append(f'<a class="todo" href="/admin/reels">🎬 Today\'s reels: {len(today_reels)} made · {posted} posted'
+                    '<b>→</b></a>')
+    elif now().astimezone(IST).hour >= 6:
+        todo.append('<a class="todo hot" href="/admin/reels">🎬 No reels made yet today<b>→</b></a>')
     parts.append('<div class="sec">NEEDS ATTENTION</div>')
-    parts.append("".join(todo) if todo else '<div class="ok">✅ All good — nothing to do right now</div>')
+    parts.append("".join(todo) if todo else '<div class="allgood">✅ All good — nothing to do right now</div>')
 
     # ---- numbers
     def tiles(label: str, last: int) -> str:

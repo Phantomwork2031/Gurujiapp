@@ -75,6 +75,10 @@ jobs:
           if [ -z "$DAY" ]; then DAY=$(TZ=Asia/Kolkata date +%F); fi
           if ! [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Bad date: $DAY"; exit 1; fi
           echo "DAY=$DAY" >> "$GITHUB_ENV"
+          # The morning schedule never re-makes a day that's already done (keeps the free voice allowance).
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && gh release view "reels-$DAY" >/dev/null 2>&1; then
+            echo "Reels for $DAY already exist — skipping."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+          fi
           if [ -n "$ONLY_IN" ]; then
             python -m reels.run make --out out --day "$DAY" --only "$ONLY_IN"
           else
@@ -82,15 +86,18 @@ jobs:
           fi
 
       - name: Store videos (GitHub release)
+        if: env.SKIP != '1'
         run: |
           TAG="reels-$DAY"
           gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
           cp out/manifest.json "out/rashifal-$DAY.json"
-          gh release create "$TAG" out/*.mp4 "out/rashifal-$DAY.json" --prerelease \
+          (cd out && zip -0 -q "reels-$DAY-facebook.zip" *-facebook.mp4 && zip -0 -q "reels-$DAY-instagram.zip" *-instagram.mp4)
+          gh release create "$TAG" out/*.mp4 out/*.jpg out/*.zip "out/rashifal-$DAY.json" --prerelease \
             --title "Rashifal reels $DAY" --notes "Made automatically. Deleted after 7 days."
           echo "BASE_URL=https://github.com/$REPO/releases/download/$TAG" >> "$GITHUB_ENV"
 
       - name: Save in the database (for the admin panel + auto-posting)
+        if: env.SKIP != '1'
         run: python -m reels.run record --manifest out/manifest.json --base-url "$BASE_URL"
 
       - name: Delete reels older than 7 days
