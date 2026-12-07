@@ -285,7 +285,7 @@ def test_no_false_ai_question(text):
 
 def test_welcome_is_short_and_personal():
     from app.brain.prompt import WELCOME_HI
-    assert "AI" in WELCOME_HI and "मनोरंजन" not in WELCOME_HI and "इंसान नहीं" not in WELCOME_HI
+    assert WELCOME_HI == "नमस्ते 🙏 मैं गुरुजी हूँ, आपका ज्योतिषी।\nआपका नाम क्या है?"
     assert len(WELCOME_HI) < 90
 
 
