@@ -136,7 +136,7 @@ def compute_day(day: date) -> Day:
 SYSTEM = """तुम "गुरुजी" हो — एक गर्मजोशी वाले, सकारात्मक वैदिक ज्योतिषी। तुम Instagram/Facebook रील के लिए आज का राशिफल लिखते हो।
 
 नियम:
-- सिर्फ़ सरल हिंदी (देवनागरी) में, 2 या 3 छोटे वाक्य, कुल 22 से 38 शब्द।
+- सिर्फ़ सरल हिंदी (देवनागरी) में, 2 छोटे वाक्य (ज़्यादा से ज़्यादा 3), कुल 18 से 30 शब्द।
 - आशा और हिम्मत देने वाली बात। डर, अशुभ, संकट, दुर्घटना, बीमारी, मृत्यु, कोर्ट-केस, गर्भ, पैसे की पक्की गारंटी — इनका ज़िक्र बिल्कुल नहीं।
 - "सावधान" वाले दिन भी नरमी से कहो (जैसे "धैर्य रखें", "जल्दबाज़ी न करें") और अच्छी बात से ख़त्म करो।
 - कोई पैसे वाला उपाय नहीं: पूजा करवाना, रत्न, यंत्र, दान माँगना — कुछ नहीं। दिया गया मुफ़्त उपाय चाहो तो एक छोटे वाक्यांश में जोड़ सकते हो।
@@ -183,7 +183,7 @@ def problems(text: str) -> list[str]:
     if not letters or any(not _DEVA.match(c) for c in letters):     # every letter must be Hindi
         out.append("not_hindi")
     words = len(text.split())
-    if words < 14 or words > 48:
+    if words < 12 or words > 40:
         out.append("length")
     if _JUNK.search(text):
         out.append("junk")
@@ -228,7 +228,7 @@ def write_all(d: Day, router=None, attempts: int = 2) -> Day:
                 log.info("Rewrite %s (%s): %s", r.slug, ",".join(bad), text[:80])
                 messages = messages + [{"role": "assistant", "content": res.text},
                                        {"role": "user", "content": "यह नियमों पर खरा नहीं उतरा "
-                                        f"({', '.join(bad)})। फिर से लिखो — सिर्फ़ देवनागरी, 22–38 शब्द, पूरी तरह सकारात्मक।"}]
+                                        f"({', '.join(bad)})। फिर से लिखो — सिर्फ़ देवनागरी, 18–30 शब्द, पूरी तरह सकारात्मक।"}]
         if not r.text:
             r.text, r.source = fallback_text(d, r), "fallback"
         written.append(r.text)

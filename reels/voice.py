@@ -23,7 +23,7 @@ from reels.render import ENDINGS
 log = logging.getLogger("reels.voice")
 API = "https://generativelanguage.googleapis.com/v1beta"
 VOICE_NAME = "Charon"       # a calm, clear male voice
-STYLE = "Say warmly and calmly, in clear Hindi: "
+STYLE = "Say warmly, in clear Hindi, at a natural lively pace: "
 MAX_SECONDS = 7.5           # the line is ~4 s; longer means the model read extra words
 MIN_SECONDS = 1.5
 
