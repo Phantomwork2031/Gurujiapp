@@ -53,15 +53,18 @@ jobs:
       - name: Get the spoken ending (made once, then reused)
         run: |
           mkdir -p reels/voice
-          if ! gh release download reels-voice -D reels/voice -p 'voice-*.wav' 2>/dev/null; then
-            if [ -n "$GEMINI_API_KEY" ]; then
-              python -m reels.run voice --out reels/voice
-              gh release create reels-voice reels/voice/voice-*.wav --prerelease \
-                --title "Reel voice (spoken ending)" --notes "Made once by the reels-daily job. Delete this release to make a new voice."
+          gh release download reels-voice -D reels/voice -p 'voice-*.wav' --clobber 2>/dev/null || true
+          # (re)makes only clips that are missing or the wrong length, prints the ones it made
+          NEW=$(python -m reels.run voice --out reels/voice)
+          if [ -n "$NEW" ]; then
+            if gh release view reels-voice >/dev/null 2>&1; then
+              gh release upload reels-voice $NEW --clobber
             else
-              echo "::warning::GEMINI_API_KEY is not set — reels will have no spoken ending."
+              gh release create reels-voice $NEW --prerelease \
+                --title "Reel voice (spoken ending)" --notes "Made by the reels-daily job. Delete a file here to make it again."
             fi
           fi
+          ls reels/voice/voice-*.wav >/dev/null 2>&1 || echo "::warning::No spoken ending — add GEMINI_API_KEY as a GitHub secret."
 
       - name: Write rashifal + make videos
         env:

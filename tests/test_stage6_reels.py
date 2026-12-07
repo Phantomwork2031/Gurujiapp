@@ -307,3 +307,21 @@ def test_cli_make_without_ai(tmp_path, monkeypatch):
     assert row["post_at"] == datetime(2026, 12, 9, 17, 0, tzinfo=IST).astimezone(timezone.utc).isoformat()
     get_settings.cache_clear()
     assert Path(tmp_path / "12-meen-instagram.mp4").stat().st_size > 10_000
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_voice_command_remakes_only_bad_clips(tmp_path, monkeypatch, capsys):
+    import subprocess
+
+    from reels import run, voice
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:d=4", str(tmp_path / "voice-instagram.wav")],
+                   check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:d=18", str(tmp_path / "voice-facebook.wav")],
+                   check=True)
+    made = []
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(voice, "speak", lambda text, key, out: made.append((text, out.name)) or out)
+    assert run.main(["voice", "--out", str(tmp_path)]) == 0
+    from reels.render import ENDINGS
+    assert made == [(ENDINGS["facebook"]["voice"], "voice-facebook.wav")]
+    assert capsys.readouterr().out.strip().endswith("voice-facebook.wav")

@@ -45,13 +45,30 @@ def file_name(rashi_index: int, slug: str, platform: str) -> str:
 
 # ------------------------------------------------------------------ commands
 def cmd_voice(args) -> int:
-    from reels.voice import make_voices
+    """Make any spoken ending that is missing or the wrong length. Prints the files it (re)made."""
+    from reels.render import ENDINGS
+    from reels.voice import MAX_SECONDS, MIN_SECONDS, _seconds, speak
+    folder = Path(args.out)
+    folder.mkdir(parents=True, exist_ok=True)
     key = os.environ.get("GEMINI_API_KEY")
-    if not key:
-        log.error("GEMINI_API_KEY is not set — can't make the voice.")
-        return 1
-    for p in make_voices(key, Path(args.out)):
-        print(p)
+    for platform, ending in ENDINGS.items():
+        f = folder / f"voice-{platform}.wav"
+        if f.exists():
+            try:
+                if MIN_SECONDS <= _seconds(f) <= MAX_SECONDS:
+                    continue
+            except Exception:  # noqa: BLE001 — unreadable file: make it again
+                pass
+            log.warning("%s is the wrong length — making it again", f.name)
+            f.unlink()
+        if not key:
+            log.error("GEMINI_API_KEY is not set — can't make %s", f.name)
+            continue
+        try:
+            speak(ending["voice"], key, f)
+            print(f)
+        except RuntimeError as exc:
+            log.error("%s", exc)
     return 0
 
 
