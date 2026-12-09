@@ -248,3 +248,11 @@ Needs `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN` (long-lived Page token) and, for 
 One reel per hour, 6 AM–5 PM. Uses Meta's official Graph API only.
 
 To change the spoken ending: delete the GitHub release `reels-voice`; the next run makes a new one.
+
+### Promo reels with a talking presenter
+Every morning (~5:20 AM) `promo-daily` makes 2 promo reels: the host (photo in
+`reels/assets/presenters/host.png`) and Guruji (`guruji.png`). Gemini writes the hook from the
+day's real astrology facts (12 rotating formats, strict safety checks), Gemini's voice speaks it,
+and SadTalker (open source, Apache-2.0) makes the photo talk — on GitHub's free computers.
+They post at 12:30 PM (host) and 7:30 PM (Guruji). To change a presenter's face, replace the
+photo (square, face looking at the camera, mouth closed).

@@ -1,4 +1,4 @@
-# Every hour from 6 AM to 5 PM India time: post the next rashifal reel to the
+# Every hour from 6 AM to 5 PM India time (and 7:35 PM): post the next reel to the
 # Facebook page (+ Instagram) with Meta's official Graph API.
 # Does nothing unless "Auto-post reels" is ON in the admin panel (⚙️ Settings)
 # and the Meta keys are added as GitHub secrets.
@@ -6,7 +6,8 @@ name: reels-post
 
 on:
   schedule:
-    - cron: "35 0-11 * * *"      # 06:05 … 17:05 IST
+    - cron: "35 0-11 * * *"      # 06:05 … 17:05 IST (rashifal, + host promo at 12:30)
+    - cron: "5 14 * * *"         # 19:35 IST (Guruji promo at 7:30 PM)
   workflow_dispatch:
     inputs:
       test:

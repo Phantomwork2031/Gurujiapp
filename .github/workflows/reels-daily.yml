@@ -76,7 +76,7 @@ jobs:
           if ! [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Bad date: $DAY"; exit 1; fi
           echo "DAY=$DAY" >> "$GITHUB_ENV"
           # The morning schedule never re-makes a day that's already done (keeps the free voice allowance).
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && gh release view "reels-$DAY" >/dev/null 2>&1; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && gh release view "reels-$DAY" --json assets -q '.assets[].name' 2>/dev/null | grep -q "rashifal-$DAY.json"; then
             echo "Reels for $DAY already exist — skipping."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
           fi
           if [ -n "$ONLY_IN" ]; then
@@ -89,11 +89,12 @@ jobs:
         if: env.SKIP != '1'
         run: |
           TAG="reels-$DAY"
-          gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
           cp out/manifest.json "out/rashifal-$DAY.json"
           (cd out && zip -0 -q "reels-$DAY-facebook.zip" *-facebook.mp4 && zip -0 -q "reels-$DAY-instagram.zip" *-instagram.mp4)
-          gh release create "$TAG" out/*.mp4 out/*.jpg out/*.zip "out/rashifal-$DAY.json" --prerelease \
-            --title "Rashifal reels $DAY" --notes "Made automatically. Deleted after 7 days."
+          # Never delete the day's release: the promo job may already have put its reels there.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease \
+            --title "Rashifal reels $DAY" --notes "Made automatically. Deleted after 7 days." || true
+          gh release upload "$TAG" out/*.mp4 out/*.jpg out/*.zip "out/rashifal-$DAY.json" --clobber
           echo "BASE_URL=https://github.com/$REPO/releases/download/$TAG" >> "$GITHUB_ENV"
 
       - name: Save in the database (for the admin panel + auto-posting)
@@ -113,6 +114,6 @@ jobs:
         # GitHub pauses scheduled jobs in quiet public repos after 60 days; this re-enables them.
         if: always()
         run: |
-          for wf in reels-daily.yml reels-post.yml keep-awake.yml; do
+          for wf in reels-daily.yml reels-post.yml promo-daily.yml keep-awake.yml; do
             gh api -X PUT "repos/$REPO/actions/workflows/$wf/enable" >/dev/null 2>&1 || true
           done

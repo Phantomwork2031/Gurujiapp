@@ -137,6 +137,78 @@ def read_aloud(r, key: str, work: Path) -> Path | None:
         return None
 
 
+# ------------------------------------------------------------------ promo reels (talking presenter)
+def cmd_promo_prep(args) -> int:
+    """Script + voice for one presenter. Writes <out>/promo.json, speech.wav, audio16k.wav, face.png."""
+    import shutil
+
+    from app.brain.llm import LLMRouter
+    from app.config import get_settings
+    from reels import promo
+    from reels.voice import expected_seconds, speak
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    day = date.fromisoformat(args.day) if args.day else today_ist()
+    p = promo.PRESENTERS[args.who]
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        log.error("GEMINI_API_KEY is not set — promo reels need the voice. Skipping.")
+        (out / "SKIP").write_text("no key")
+        return 0
+    settings = get_settings()
+    router = LLMRouter.from_settings(settings)
+    from reels.rashifal import compute_day
+    d = compute_day(day)
+    script = promo.write_script(d, args.who, router)
+    voice_dir = Path(args.voice_dir)
+    voice_dir.mkdir(parents=True, exist_ok=True)
+    ending = voice_dir / f"voice-{args.who}-ending.wav"
+    try:
+        if not ending.exists():
+            speak(promo.ENDING_TEXT, key, ending, voice=p.voice, style=p.style, limits=(0.8, 4.0))
+            print(f"NEW_VOICE={ending}")
+        speak(script["spoken"], key, out / "speech.wav", voice=p.voice, style=p.style, tries=2,
+              limits=expected_seconds(script["spoken"]))
+    except Exception as exc:  # noqa: BLE001 — no voice today → no promo today (rashifal reels are unaffected)
+        log.error("No voice for the %s promo today: %s", args.who, str(exc)[:200])
+        (out / "SKIP").write_text("no voice")
+        return 0
+    speech_seconds = promo.join_audio(out / "speech.wav", ending, out / "audio16k.wav")
+    shutil.copy(promo.presenter_photo(args.who), out / "face.png")
+    link = link_and_label()[0]
+    post_at = datetime.combine(day, time(int(p.post_hour), int(p.post_hour % 1 * 60)), tzinfo=IST)
+    (out / "promo.json").write_text(json.dumps({
+        **script, "day": day.isoformat(), "speech_seconds": speech_seconds, "slot": p.slot, "label": p.label,
+        "caption_fb": promo.caption(script, d, f"{link}/fb", "facebook"),
+        "caption_ig": promo.caption(script, d, f"{link}/ig", "instagram"),
+        "post_at": post_at.astimezone(timezone.utc).isoformat()}, ensure_ascii=False, indent=1))
+    print(json.dumps({"who": args.who, "format": script["format"], "source": script["source"],
+                      "hook": script["hook"]}, ensure_ascii=False))
+    return 0
+
+
+def cmd_promo_compose(args) -> int:
+    """Talking video → finished reel + thumbnail + manifest (same format as the rashifal manifest)."""
+    from reels import promo
+    work = Path(args.dir)
+    meta = json.loads((work / "promo.json").read_text())
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    name = f"{meta['slot'] + 1:02d}-promo-{meta['who']}-facebook.mp4"
+    promo.compose(meta, Path(args.talking), meta["speech_seconds"], out / name, work / "_compose")
+    thumb = name.replace("-facebook.mp4", ".jpg")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.5", "-i", str(out / name), "-frames:v", "1",
+                    "-vf", "scale=360:-2", "-q:v", "5", str(out / thumb)], check=False)
+    row = {"day": meta["day"], "rashi": meta["slot"], "name_hi": meta["label"], "text": meta["spoken"],
+           "source": meta["source"], "colour": None, "number": None, "caption_fb": meta["caption_fb"],
+           "caption_ig": meta["caption_ig"], "file_fb": name, "file_ig": name, "post_at": meta["post_at"]}
+    (out / f"manifest-promo-{meta['who']}.json").write_text(
+        json.dumps({"day": meta["day"], "reels": [row]}, ensure_ascii=False, indent=1))
+    print(out / name)
+    return 0
+
+
 def _store():
     from app.config import get_settings
     from app.db.store import PgStore, make_store
@@ -267,11 +339,20 @@ def main(argv: list[str] | None = None) -> int:
     po = sub.add_parser("post")
     po.add_argument("--force", action="store_true", help="post even if auto-posting is OFF (one-off test)")
     po.add_argument("--limit", type=int, default=2)
+    pp = sub.add_parser("promo-prep")
+    pp.add_argument("--who", choices=["host", "guruji"], required=True)
+    pp.add_argument("--out", required=True)
+    pp.add_argument("--day")
+    pp.add_argument("--voice-dir", default="reels/voice")
+    pc = sub.add_parser("promo-compose")
+    pc.add_argument("--dir", required=True)
+    pc.add_argument("--talking", required=True)
+    pc.add_argument("--out", default="out")
     c = sub.add_parser("cleanup")
     c.add_argument("--keep-days", type=int, default=7)
     args = p.parse_args(argv)
     return {"voice": cmd_voice, "make": cmd_make, "record": cmd_record, "post": cmd_post,
-            "cleanup": cmd_cleanup}[args.cmd](args)
+            "cleanup": cmd_cleanup, "promo-prep": cmd_promo_prep, "promo-compose": cmd_promo_compose}[args.cmd](args)
 
 
 if __name__ == "__main__":

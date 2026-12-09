@@ -44,7 +44,7 @@ def expected_seconds(text: str) -> tuple[float, float]:
 
 
 def speak(text: str, key: str, out: Path, http: httpx.Client | None = None, tries: int = 3,
-          limits: tuple[float, float] | None = None) -> Path:
+          limits: tuple[float, float] | None = None, voice: str = VOICE_NAME, style: str = STYLE) -> Path:
     http = http or httpx.Client(timeout=90)
     errors = []
     models = tts_models(key, http) or ["gemini-2.5-flash-preview-tts"]
@@ -53,9 +53,9 @@ def speak(text: str, key: str, out: Path, http: httpx.Client | None = None, trie
     for model in attempts:
         if model in broken:
             continue
-        body = {"contents": [{"parts": [{"text": STYLE + text}]}],
+        body = {"contents": [{"parts": [{"text": style + text}]}],
                 "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
-                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": VOICE_NAME}}}}}
+                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
         r = http.post(f"{API}/models/{model}:generateContent", json=body, headers={"x-goog-api-key": key})
         if r.status_code != 200:
             errors.append(f"{model}: {r.status_code} {r.text[:160]}")
