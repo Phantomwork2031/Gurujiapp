@@ -490,3 +490,29 @@ def test_dark_mode_theming():
     assert themed("background-color: #ffe1e1; color-scheme: dark") == "background-color: var(--red-bg); color-scheme: dark"
     html = theme_page("<html><head></head><body><header>x</header></body></html>")
     assert "prefers-color-scheme: dark" in html and "themebtn" in html
+
+
+def test_meta_helper_finds_business_owned_page():
+    from app.admin import meta_page
+
+    def handler(request: httpx.Request):
+        p, q = request.url.path, dict(request.url.params)
+        if p.endswith("/oauth/access_token"):
+            return httpx.Response(200, json={"access_token": "LONGUSER"})
+        if p.endswith("/me/accounts"):
+            return httpx.Response(200, json={"data": []})                      # business-owned: not listed here
+        if p.endswith("/me"):
+            return httpx.Response(200, json={"id": "1", "name": "Owner"})
+        if p.endswith("/debug_token") and q["input_token"] == "LONGUSER":
+            return httpx.Response(200, json={"data": {"scopes": meta_page.NEEDED, "granular_scopes": [
+                {"scope": "pages_manage_posts", "target_ids": ["555"]}, {"scope": "pages_show_list", "target_ids": ["555"]}]}})
+        if p.endswith("/debug_token"):
+            return httpx.Response(200, json={"data": {"expires_at": 0, "scopes": meta_page.NEEDED}})
+        if p.endswith("/555"):
+            return httpx.Response(200, json={"id": "555", "name": "Guruji", "access_token": "PT"})
+        return httpx.Response(404)
+
+    body = meta_page.MetaIn(app_id="123456", app_secret="abcdefghijk", user_token="x" * 30)
+    out = meta_page.exchange(body, httpx.Client(transport=httpx.MockTransport(handler)))
+    assert [(p["id"], p["token"], p["missing"]) for p in out["pages"]] == [("555", "PT", [])]
+    assert out["account"] == "Owner" and out["missing_on_user"] == []

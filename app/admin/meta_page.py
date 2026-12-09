@@ -64,7 +64,15 @@ document.getElementById('f').onsubmit = async (e) => {
       body: JSON.stringify({app_id: f.app_id.value.trim(), app_secret: f.app_secret.value.trim(), user_token: f.user_token.value.trim()})});
     const d = await r.json();
     if (!r.ok) { out.innerHTML = `<div class="box bad">${esc(d.detail || 'Something went wrong')}</div>`; return; }
-    if (!d.pages.length) { out.innerHTML = '<div class="box bad">No Facebook page found. In Graph API Explorer, when Facebook asks which pages to allow, tick your Guruji page.</div>'; return; }
+    if (!d.pages.length) {
+      out.innerHTML = `<div class="box bad"><b>No Facebook page came with this token.</b><br><br>
+        Facebook account used: <b>${esc(d.account || 'unknown')}</b> — is this the account that runs the Guruji page?<br><br>
+        Permissions given: ${esc((d.granted || []).join(', ') || 'none')}<br>
+        ${(d.missing_on_user || []).length ? 'Missing: <b>' + esc(d.missing_on_user.join(', ')) + '</b><br>' : ''}<br>
+        Fix: in Facebook go to Settings → <b>Business integrations</b>, remove <b>Guruji Poster</b>, then in Graph API Explorer
+        click Generate Access Token again and, when asked, choose your <b>Guruji page</b> (or "all current and future Pages").</div>`;
+      return;
+    }
     out.innerHTML = d.pages.map(p => `<div class="box"><b>📘 ${esc(p.name)}</b><br><br>` +
       row('META_PAGE_ID', p.id) + row('META_PAGE_ACCESS_TOKEN', p.token) +
       (p.ig_id ? row('META_IG_USER_ID', p.ig_id) + `<div>Instagram: @${esc(p.ig_username || '')}</div>`
@@ -101,14 +109,29 @@ def exchange(body: MetaIn, http: httpx.Client | None = None) -> dict:
     if r.status_code != 200:
         raise _err(r, "Meta didn't accept the token (check App ID, App Secret, and make a fresh token)")
     long_user = r.json()["access_token"]
-    r = http.get(f"{GRAPH}/{v}/me/accounts", params={
-        "fields": "id,name,access_token,instagram_business_account{id,username}", "access_token": long_user})
+    app_token = f"{body.app_id}|{body.app_secret}"
+    me = http.get(f"{GRAPH}/{v}/me", params={"fields": "id,name", "access_token": long_user})
+    me = me.json() if me.status_code == 200 else {}
+    dbg_user = http.get(f"{GRAPH}/{v}/debug_token", params={"input_token": long_user, "access_token": app_token})
+    user_info = dbg_user.json().get("data", {}) if dbg_user.status_code == 200 else {}
+    granted = sorted(user_info.get("scopes") or [])
+    fields = "id,name,access_token,instagram_business_account{id,username}"
+    r = http.get(f"{GRAPH}/{v}/me/accounts", params={"fields": fields, "access_token": long_user})
     if r.status_code != 200:
         raise _err(r, "Couldn't list your pages")
+    found = {p["id"]: p for p in r.json().get("data", []) if p.get("access_token")}
+    # Pages owned by a business portfolio don't appear in /me/accounts — but the pages you ticked
+    # in the popup are listed in the token's "granular scopes". Ask for each of those directly.
+    for g in user_info.get("granular_scopes") or []:
+        if g.get("scope", "").startswith("pages_"):
+            for pid in g.get("target_ids") or []:
+                if pid not in found:
+                    one = http.get(f"{GRAPH}/{v}/{pid}", params={"fields": fields, "access_token": long_user})
+                    if one.status_code == 200 and one.json().get("access_token"):
+                        found[pid] = one.json()
     pages = []
-    for p in r.json().get("data", []):
-        dbg = http.get(f"{GRAPH}/{v}/debug_token", params={
-            "input_token": p["access_token"], "access_token": f"{body.app_id}|{body.app_secret}"})
+    for p in found.values():
+        dbg = http.get(f"{GRAPH}/{v}/debug_token", params={"input_token": p["access_token"], "access_token": app_token})
         info = dbg.json().get("data", {}) if dbg.status_code == 200 else {}
         scopes = set(info.get("scopes") or [])
         ig = p.get("instagram_business_account") or {}
@@ -116,6 +139,8 @@ def exchange(body: MetaIn, http: httpx.Client | None = None) -> dict:
                       "ig_id": ig.get("id"), "ig_username": ig.get("username"),
                       "never_expires": info.get("expires_at", -1) == 0,
                       "missing": [s for s in NEEDED if s not in scopes] if info else []})
+    return {"pages": pages, "account": me.get("name"), "granted": granted,
+            "missing_on_user": [s for s in NEEDED if granted and s not in granted]}
     return {"pages": pages}
 
 
