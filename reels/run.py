@@ -262,10 +262,17 @@ def post_due(store, meta, download, at: datetime | None = None, limit: int = 2, 
         return done + ["auto-posting is OFF in the admin settings"]
     if meta is None:
         return done + ["Meta keys are not set"]
-    for _ in range(limit):
+    promos_on = force or store.get_settings().get("promo_enabled", False)
+    posted = 0
+    while posted < limit:
         reel = store.reel_due(at, day)
         if reel is None:
             break
+        if reel["rashi"] >= 12 and not promos_on:          # promo reels wait for the owner's OK
+            store.reel_update(reel["id"], status="skipped", error="Promo auto-posting is OFF in Settings")
+            done.append(f"{reel['name_hi']}: skipped (promo auto-posting is off)")
+            continue
+        posted += 1
         errors, fields = [], {}
         if not reel.get("fb_id"):
             try:

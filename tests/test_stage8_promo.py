@@ -120,3 +120,25 @@ def test_prep_without_key_skips(tmp_path, monkeypatch):
 def test_presenter_photos_exist():
     for who in promo.PRESENTERS:
         assert promo.presenter_photo(who).exists()
+
+
+def test_promo_posting_waits_for_owner_switch():
+    from datetime import datetime, time, timedelta
+
+    from app.db.store import MemoryStore
+    from reels.run import IST, post_due
+    from tests.test_stage6_reels import FakeMeta
+    s = MemoryStore()
+    s.set_setting("posting_enabled", True)
+    base = {"day": DAY, "text": "x", "source": "ai", "colour": None, "number": None, "caption_fb": "c",
+            "caption_ig": "c", "video_fb": "https://x/a.mp4", "video_ig": "https://x/a.mp4"}
+    s.reel_save({**base, "rashi": 12, "name_hi": "प्रोमो · होस्ट",
+                 "post_at": datetime.combine(DAY, time(12, 30), tzinfo=IST)})
+    s.reel_save({**base, "rashi": 6, "name_hi": "तुला", "post_at": datetime.combine(DAY, time(12, 0), tzinfo=IST)})
+    at = datetime.combine(DAY, time(13, 5), tzinfo=IST)
+    log = post_due(s, FakeMeta(), lambda u: b"v", at)
+    assert log == ["तुला: posted", "प्रोमो · होस्ट: skipped (promo auto-posting is off)"]
+    s.reel_save({**base, "rashi": 13, "name_hi": "प्रोमो · गुरुजी",
+                 "post_at": datetime.combine(DAY, time(19, 30), tzinfo=IST)})
+    s.set_setting("promo_enabled", True)
+    assert post_due(s, FakeMeta(), lambda u: b"v", at + timedelta(hours=7)) == ["प्रोमो · गुरुजी: posted"]

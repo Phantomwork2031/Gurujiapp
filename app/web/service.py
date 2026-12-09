@@ -73,7 +73,7 @@ REFUND_RX = re.compile(
 
 # What the owner can change on /admin/settings, with safe limits.
 NUMBER_SETTINGS = {"membership_price": (1, 100000), "free_questions": (0, 20), "membership_days": (1, 365)}
-SWITCH_SETTINGS = ("bot_enabled", "posting_enabled")
+SWITCH_SETTINGS = ("bot_enabled", "posting_enabled", "promo_enabled")
 SETTINGS_CACHE_SECONDS = 10
 
 TEXT = {
@@ -162,7 +162,7 @@ class ChatService:
         self.store = store
         self.conversation = conversation or Conversation(geocoder=self._cached_geocode, first_reading=True)
         self.defaults = {"membership_price": price, "free_questions": free_questions, "membership_days": days,
-                         "bot_enabled": True, "posting_enabled": False}
+                         "bot_enabled": True, "posting_enabled": False, "promo_enabled": False}
         self.upi_id = upi_id.strip() if upi_id else None
         self.payee = payee
         self.merchant = merchant

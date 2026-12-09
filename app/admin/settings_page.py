@@ -80,6 +80,12 @@ document.getElementById('post').onchange = async (e) => {
   if (!s) el.checked = !el.checked;
   el.disabled = false;
 };
+document.getElementById('promo').onchange = async (e) => {
+  const el = e.target; el.disabled = true;
+  const s = await save({promo_enabled: el.checked});
+  if (!s) el.checked = !el.checked;
+  el.disabled = false;
+};
 document.getElementById('form').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
@@ -119,6 +125,7 @@ def build_settings(svc) -> str:
                 if upi_ok else '<span style="color:#b71c1c">not set — add <code>UPI_ID</code> on Render</span>')
     checked = "checked" if cfg["bot_enabled"] else ""
     post_checked = "checked" if cfg["posting_enabled"] else ""
+    promo_checked = "checked" if cfg["promo_enabled"] else ""
     body = f"""
 <div class="sec">GURUJI</div>
 <div class="box sw"><div class="txt"><b>Guruji for everyone</b><span id="botstate"></span></div>
@@ -128,6 +135,9 @@ def build_settings(svc) -> str:
 <div class="box sw"><div class="txt"><b>Auto-post rashifal reels</b><span>One reel every hour, 6 AM–5 PM, to your Facebook page
  (+ Instagram). Needs the Meta keys on GitHub. When off, reels are still made — see 🎬 Reels.</span></div>
  <label class="tg"><input type="checkbox" id="post" {post_checked}><i></i></label></div>
+<div class="box sw"><div class="txt"><b>Auto-post promo reels</b><span>The 2 daily talking reels (host at 12:30 PM,
+ Guruji at 7:30 PM). Watch them in 🎬 Reels first; switch on when you're happy.</span></div>
+ <label class="tg"><input type="checkbox" id="promo" {promo_checked}><i></i></label></div>
 <a class="box" href="/admin/meta" style="display:block;text-decoration:none;color:#1877f2;font-weight:700">
  🔗 Connect Facebook & Instagram (get the keys for GitHub) →</a>
 
