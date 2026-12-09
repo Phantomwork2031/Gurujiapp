@@ -69,6 +69,7 @@ class MemoryStore:
         self.kv: dict = {}
         self.reel_rows: list[dict] = []
         self.reel_seq = 0
+        self.reel_blobs: dict[int, bytes] = {}
         self.clicks: dict = {}
         self.locks = _UserLocks()
         self._lock = threading.Lock()
@@ -201,16 +202,31 @@ class MemoryStore:
     def reel_save(self, row: dict) -> dict:
         for r in self.reel_rows:
             if r["day"] == row["day"] and r["rashi"] == row["rashi"]:
-                r.update(row, status="ready", fb_id=None, ig_id=None, error=None, posted_at=None)
+                r.update({"status": "ready", **row}, fb_id=None, ig_id=None, error=None, posted_at=None)
+                self.reel_blobs.pop(r["id"], None)
                 return dict(r)
         self.reel_seq += 1
         r = {"id": self.reel_seq, "status": "ready", "fb_id": None, "ig_id": None, "error": None,
-             "posted_at": None, "created_at": now(), **row}
+             "posted_at": None, "created_at": now(), "prompt": None, **row}
         self.reel_rows.append(r)
         return dict(r)
 
     def reel(self, reel_id: int) -> dict | None:
         return next((dict(r) for r in self.reel_rows if r["id"] == reel_id), None)
+
+    def reel_video_put(self, reel_id: int, data: bytes) -> None:
+        self.reel_blobs[reel_id] = bytes(data)
+        self.reel_update(reel_id, status="ready", video_fb=f"db:{reel_id}", video_ig=f"db:{reel_id}", error=None)
+
+    def reel_video_get(self, reel_id: int) -> bytes | None:
+        return self.reel_blobs.get(reel_id)
+
+    def reel_videos_delete_before(self, day) -> int:
+        old = [r["id"] for r in self.reel_rows if r["day"] < day and r["id"] in self.reel_blobs]
+        for rid in old:
+            self.reel_blobs.pop(rid)
+            self.reel_update(rid, video_fb=None, video_ig=None)
+        return len(old)
 
     def reels_since(self, day) -> list[dict]:
         rows = [dict(r) for r in self.reel_rows if r["day"] >= day]
@@ -236,6 +252,9 @@ class MemoryStore:
 
     def reels_delete_before(self, day) -> int:
         before = len(self.reel_rows)
+        for r in self.reel_rows:
+            if r["day"] < day:
+                self.reel_blobs.pop(r["id"], None)
         self.reel_rows = [r for r in self.reel_rows if r["day"] >= day]
         return before - len(self.reel_rows)
 
@@ -488,14 +507,40 @@ class PgStore:
 
     # ---- reels (Stage 6)
     REEL_FIELDS = ("day", "rashi", "name_hi", "text", "source", "colour", "number", "caption_fb", "caption_ig",
-                   "video_fb", "video_ig", "post_at")
+                   "video_fb", "video_ig", "post_at", "prompt")
 
     def reel_save(self, row: dict) -> dict:
         cols = [c for c in self.REEL_FIELDS if c in row]
+        status = row.get("status", "ready")
         updates = ", ".join(f"{c} = excluded.{c}" for c in cols if c not in ("day", "rashi"))
-        return self._one(f"""insert into reels ({", ".join(cols)}) values ({", ".join(["%s"] * len(cols))})
-            on conflict (day, rashi) do update set {updates}, status = 'ready', fb_id = null, ig_id = null,
-            error = null, posted_at = null returning *""", tuple(row[c] for c in cols))
+        with self.pool.connection() as conn:
+            saved = conn.execute(f"""insert into reels ({", ".join(cols)}, status)
+                values ({", ".join(["%s"] * len(cols))}, %s)
+                on conflict (day, rashi) do update set {updates}, status = excluded.status, fb_id = null,
+                ig_id = null, error = null, posted_at = null returning *""",
+                tuple(row[c] for c in cols) + (status,)).fetchone()
+            conn.execute("delete from reel_videos where reel_id = %s", (saved["id"],))
+        return saved
+
+    def reel_video_put(self, reel_id: int, data: bytes) -> None:
+        with self.pool.connection() as conn:
+            conn.execute("""insert into reel_videos (reel_id, data, size) values (%s, %s, %s)
+                            on conflict (reel_id) do update set data = excluded.data, size = excluded.size,
+                            uploaded_at = now()""", (reel_id, data, len(data)))
+            conn.execute("""update reels set status = 'ready', video_fb = %s, video_ig = %s, error = null
+                            where id = %s""", (f"db:{reel_id}", f"db:{reel_id}", reel_id))
+
+    def reel_video_get(self, reel_id: int) -> bytes | None:
+        row = self._one("select data from reel_videos where reel_id = %s", (reel_id,))
+        return bytes(row["data"]) if row else None
+
+    def reel_videos_delete_before(self, day) -> int:
+        rows = self._all("""delete from reel_videos where reel_id in (select id from reels where day < %s)
+                            returning reel_id""", (day,))
+        if rows:
+            self._run("update reels set video_fb = null, video_ig = null where id = any(%s)",
+                      ([r["reel_id"] for r in rows],))
+        return len(rows)
 
     def reel(self, reel_id: int) -> dict | None:
         return self._one("select * from reels where id = %s", (reel_id,))

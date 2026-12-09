@@ -23,7 +23,7 @@ def store(request):
         pytest.skip("TEST_DATABASE_URL not set")
     import psycopg
     with psycopg.connect(PG_URL, autocommit=True) as c:
-        c.execute("drop table if exists link_clicks, reels, settings, payments, messages, alerts, geocode_cache, users cascade")
+        c.execute("drop table if exists reel_videos, link_clicks, reels, settings, payments, messages, alerts, geocode_cache, users cascade")
     s = PgStore(PG_URL, max_size=2)
     s.init()
     s.init()          # running the schema twice must be harmless

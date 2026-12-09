@@ -249,10 +249,10 @@ One reel per hour, 6 AM–5 PM. Uses Meta's official Graph API only.
 
 To change the spoken ending: delete the GitHub release `reels-voice`; the next run makes a new one.
 
-### Promo reels with a talking presenter
-Every morning (~5:20 AM) `promo-daily` makes 2 promo reels: the host (photo in
-`reels/assets/presenters/host.png`) and Guruji (`guruji.png`). Gemini writes the hook from the
-day's real astrology facts (12 rotating formats, strict safety checks), Gemini's voice speaks it,
-and SadTalker (open source, Apache-2.0) makes the photo talk — on GitHub's free computers.
-They post at 12:30 PM (host) and 7:30 PM (Guruji). To change a presenter's face, replace the
-photo (square, face looking at the camera, mouth closed).
+### Promo reels (made in the Gemini app with Veo)
+Every morning (~5:20 AM) `promo-daily` writes 2 promo scripts — the host and Guruji — from the day's
+real astrology facts (12 rotating hook formats, strict safety checks) and turns each into a
+ready-to-paste Veo prompt. In the admin panel → 🎬 Reels: copy the prompt, make the 8-second video
+in the Gemini app with the presenter's photo attached, download it, and upload it there. It posts at
+12:30 PM (host) and 7:30 PM (Guruji) when ⚙️ Settings → "Auto-post promo reels" is ON.
+(Veo in the Gemini app has no free official API, so that one step is done by hand.)

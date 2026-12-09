@@ -115,3 +115,12 @@ create table if not exists link_clicks (
     clicks  integer not null default 0,
     primary key (day, source)
 );
+
+-- Promo reels made by the owner in the Gemini app (Veo) and uploaded in the panel.
+alter table reels add column if not exists prompt text;
+create table if not exists reel_videos (
+    reel_id     bigint primary key references reels(id) on delete cascade,
+    data        bytea not null,
+    size        integer not null,
+    uploaded_at timestamptz not null default now()
+);

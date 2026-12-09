@@ -1,11 +1,9 @@
 """
-Daily promo reels with a talking presenter: hook scripts (safe, varied),
-voices, and the finished 9:16 reel around the talking face.
+Daily promo reels made in the Gemini app (Veo): safe, varied hook scripts,
+ready-to-paste Veo prompts, upload in the panel, and posting only when allowed.
 """
 
 import json
-import shutil
-import subprocess
 from datetime import date
 
 import pytest
@@ -13,11 +11,11 @@ import pytest
 from app.brain.llm import LLMResult
 from reels import promo
 from reels.rashifal import compute_day
+from tests.test_stage3_store import store  # noqa: F401  (memory + Postgres fixture)
 
 DAY = date(2026, 12, 9)
 GOOD = {"hook": "आप क्या छुपाते हैं?",
-        "spoken": "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते… सबका ख़याल रखते हैं, पर "
-                  "अपनी बात मन में रख लेते हैं। गुरुजी से अपनी कुंडली पर बात कीजिए।",
+        "spoken": "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते…",
         "caption": "आपकी राशि आपका राज़ जानती है ✨"}
 
 
@@ -38,9 +36,11 @@ def test_good_script_is_used():
 
 
 @pytest.mark.parametrize("bad", [
-    {**GOOD, "spoken": GOOD["spoken"] + " 100% सच, गारंटी के साथ।"},
-    {**GOOD, "spoken": "मेरी दोस्त ने गुरुजी से पूछा और उसकी शादी तुरंत हो गई… आप भी अपनी कुंडली दिखाइए, गुरुजी से बात कीजिए आज ही।"},
-    {**GOOD, "spoken": "आपकी कुंडली में बड़ा संकट है, दुर्घटना का योग बन रहा है… अभी गुरुजी से बात कीजिए वरना देर हो जाएगी।"},
+    {**GOOD, "spoken": "आपकी राशि का सच… 100% सच, गारंटी के साथ।"},
+    {**GOOD, "spoken": "मेरी दोस्त ने गुरुजी से पूछा और उसकी शादी तुरंत हो गई…"},
+    {**GOOD, "spoken": "आपकी कुंडली में बड़ा संकट है, दुर्घटना का योग बन रहा है…"},
+    {**GOOD, "spoken": "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते, सबका ख़याल रखते हैं, पर "
+                       "अपनी बात मन में रख लेते हैं।"},
     {**GOOD, "hook": "Your secret revealed"},
     {**GOOD, "hook": "यह बहुत लंबा हुक है जो स्क्रीन पर कभी भी पूरा नहीं आएगा दोस्तों"},
 ])
@@ -80,46 +80,84 @@ def test_captions():
     assert "https://x.onrender.com/fb" in fb and "http" not in ig and "प्रोफ़ाइल" in ig
 
 
-def test_subtitle_chunks():
-    parts = promo.chunks("आपकी चंद्र राशि बताती है कि आप… किसी से नहीं कहते। गुरुजी से बात कीजिए।")
-    assert parts[0] == "आपकी चंद्र राशि बताती" and all(len(p.split()) <= 4 for p in parts)
+def test_veo_prompt_keeps_person_and_exact_dialogue():
+    p = promo.veo_prompt({**GOOD, "who": "host"})
+    assert "attached photo" in p and "purple saree exactly the same" in p and "9:16" in p and "8 seconds" in p
+    assert f"\"{GOOD['spoken']} कमेंट में लिंक है।\"" in p and "No subtitles" in p
+    g = promo.veo_prompt({**GOOD, "who": "guruji"})
+    assert "rudraksha" in g and "elderly man" in g
 
 
-@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
-def test_compose_and_cli(tmp_path, monkeypatch):
-    from reels import render, run
-    if not render.features.check("raqm"):
-        pytest.skip("libraqm not available")
-    talking = tmp_path / "talk.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=500x500:rate=25:d=3",
-                    "-f", "lavfi", "-i", "sine=f=300:d=3", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                    str(talking)], check=True)
-    work = tmp_path / "work"
-    work.mkdir()
-    meta = {**GOOD, "who": "host", "day": "2026-12-09", "speech_seconds": 2.0, "slot": 12, "label": "प्रोमो · होस्ट",
-            "source": "ai:gemini", "caption_fb": "fb", "caption_ig": "ig", "post_at": "2026-12-09T07:00:00+00:00"}
-    (work / "promo.json").write_text(json.dumps(meta, ensure_ascii=False))
-    out = tmp_path / "out"
-    assert run.main(["promo-compose", "--dir", str(work), "--talking", str(talking), "--out", str(out)]) == 0
-    video = out / "13-promo-host-facebook.mp4"
-    assert 2.8 < render.duration(video) < 3.3 and (out / "13-promo-host.jpg").exists()
-    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
-                            "-of", "csv=p=0", str(video)], capture_output=True, text=True).stdout.strip()
-    assert probe == "1080,1920"
-    row = json.loads((out / "manifest-promo-host.json").read_text())["reels"][0]
-    assert row["rashi"] == 12 and row["file_fb"] == row["file_ig"] == video.name and row["name_hi"] == "प्रोमो · होस्ट"
-
-
-def test_prep_without_key_skips(tmp_path, monkeypatch):
+def test_promo_prompts_command_saves_for_the_panel(monkeypatch):
+    from app.db.store import MemoryStore
     from reels import run
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    assert run.main(["promo-prep", "--who", "guruji", "--out", str(tmp_path)]) == 0
-    assert (tmp_path / "SKIP").exists()
+    for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    s = MemoryStore()
+    monkeypatch.setattr(run, "_store", lambda: s)
+    assert run.main(["promo-prompts", "--day", "2026-12-09"]) == 0
+    rows = s.reels_since(DAY)
+    assert [(r["rashi"], r["status"]) for r in rows] == [(12, "needs_video"), (13, "needs_video")]
+    assert rows[0]["text"].endswith("कमेंट में लिंक है।") and "attached photo" in rows[0]["prompt"]
+    assert "/fb" in rows[0]["caption_fb"] and rows[0]["post_at"].astimezone(run.IST).strftime("%H:%M") == "12:30"
+    assert rows[1]["post_at"].astimezone(run.IST).strftime("%H:%M") == "19:30"
 
 
-def test_presenter_photos_exist():
-    for who in promo.PRESENTERS:
-        assert promo.presenter_photo(who).exists()
+def test_upload_play_and_post_from_database(monkeypatch):
+    from datetime import datetime, time
+
+    from fastapi.testclient import TestClient
+
+    from app.config import get_settings
+    from reels.run import IST, post_due
+    from tests.test_stage3_chat import make
+    from tests.test_stage6_reels import FakeMeta
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw-123456")
+    get_settings.cache_clear()
+    from app.main import app
+    video = b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 100
+    with TestClient(app) as c:
+        svc, _ = make()
+        app.state.chat = svc
+        auth = ("admin", "pw-123456")
+        today = datetime.now(IST).date()
+        row = svc.store.reel_save({"day": today, "rashi": 12, "name_hi": "प्रोमो · होस्ट", "text": "x कमेंट में लिंक है।",
+                                   "source": "ai", "colour": None, "number": None, "caption_fb": "fb", "caption_ig": "ig",
+                                   "video_fb": None, "video_ig": None, "prompt": "Create a photorealistic…",
+                                   "post_at": datetime.combine(today, time(12, 30), tzinfo=IST), "status": "needs_video"})
+        page = c.get("/admin/reels", auth=auth).text
+        assert "PROMO REELS" in page and "Copy Veo prompt" in page and "Needs video" in page and "Upload video" in page
+        assert c.put(f"/admin/reels/{row['id']}/video", auth=auth, content=b"not a video" * 2000).status_code == 400
+        assert c.put(f"/admin/reels/{row['id']}/video", auth=auth, content=video).json()["ok"]
+        assert c.put(f"/admin/reels/{row['id']}/video", content=video).status_code == 401
+        r = c.get(f"/admin/reels/media/{row['id']}/fb", auth=auth, headers={"range": "bytes=0-15"})
+        assert r.status_code == 206 and r.content == video[:16]
+        assert c.get(f"/admin/reels/media/{row['id']}/fb", auth=auth).content == video
+        assert "Replace video" in c.get("/admin/reels", auth=auth).text
+        # posting reads the video straight from the database
+        s = svc.store
+        s.set_setting("posting_enabled", True)
+        s.set_setting("promo_enabled", True)
+        got = []
+        log = post_due(s, FakeMeta(), lambda u: got.append(u) or s.reel_video_get(int(u[3:])),
+                       datetime.combine(today, time(13, 0), tzinfo=IST))
+        assert log == ["प्रोमो · होस्ट: posted"] and got == [f"db:{row['id']}", f"db:{row['id']}"]
+    get_settings.cache_clear()
+
+
+def test_promo_without_video_is_never_posted():
+    from datetime import datetime, time
+
+    from app.db.store import MemoryStore
+    from reels.run import IST, post_due
+    from tests.test_stage6_reels import FakeMeta
+    s = MemoryStore()
+    s.set_setting("posting_enabled", True)
+    s.set_setting("promo_enabled", True)
+    s.reel_save({"day": DAY, "rashi": 13, "name_hi": "प्रोमो · गुरुजी", "text": "x", "source": "ai", "colour": None,
+                 "number": None, "caption_fb": "c", "caption_ig": "c", "video_fb": None, "video_ig": None,
+                 "post_at": datetime.combine(DAY, time(19, 30), tzinfo=IST), "status": "needs_video"})
+    assert post_due(s, FakeMeta(), lambda u: b"v", datetime.combine(DAY, time(20, 0), tzinfo=IST)) == []
 
 
 def test_promo_posting_waits_for_owner_switch():
@@ -142,3 +180,21 @@ def test_promo_posting_waits_for_owner_switch():
                  "post_at": datetime.combine(DAY, time(19, 30), tzinfo=IST)})
     s.set_setting("promo_enabled", True)
     assert post_due(s, FakeMeta(), lambda u: b"v", at + timedelta(hours=7)) == ["प्रोमो · गुरुजी: posted"]
+
+
+def test_video_storage(store):  # noqa: F811 — memory + Postgres
+    from datetime import datetime, time, timedelta
+
+    from reels.run import IST
+    row = store.reel_save({"day": DAY, "rashi": 12, "name_hi": "प्रोमो · होस्ट", "text": "x", "source": "ai",
+                           "colour": None, "number": None, "caption_fb": "c", "caption_ig": "c", "video_fb": None,
+                           "video_ig": None, "prompt": "P", "status": "needs_video",
+                           "post_at": datetime.combine(DAY, time(12, 30), tzinfo=IST)})
+    assert row["status"] == "needs_video" and row["prompt"] == "P" and store.reel_video_get(row["id"]) is None
+    store.reel_video_put(row["id"], b"\x00ftypvideo" * 100)
+    got = store.reel(row["id"])
+    assert got["status"] == "ready" and got["video_fb"] == f"db:{row['id']}"
+    assert store.reel_video_get(row["id"]) == b"\x00ftypvideo" * 100
+    assert store.reel_videos_delete_before(DAY) == 0
+    assert store.reel_videos_delete_before(DAY + timedelta(days=1)) == 1
+    assert store.reel_video_get(row["id"]) is None and store.reel(row["id"])["video_fb"] is None

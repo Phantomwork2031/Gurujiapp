@@ -1,18 +1,17 @@
 """
-Daily promo reels with a talking presenter — the host (a woman in a saree)
-and Guruji — each saying a scroll-stopping hook, then "कमेंट में लिंक है".
+Daily promo reels — realistic video made by the owner in the Gemini app (Veo).
 
-  1. Hook script   Gemini writes it from today's real astrology facts, in one of
-                   12 rotating hook formats (so no two days feel the same).
-                   Strict checks: no fear, no guarantees, no fake reviews, no flirting.
-  2. Voice         Gemini voice (free tier): a warm female voice for the host,
-                   Guruji's usual voice for him. The ending line is made once.
-  3. Talking face  SadTalker (open source, Apache-2.0) animates the presenter's
-                   photo to the voice — runs on GitHub's free computers.
-  4. Reel          FFmpeg: blurred background, the talking video, the hook on top,
-                   big Hindi subtitles (most people watch on mute), a small
-                   "AI" tag (Meta asks for realistic AI video to be labelled),
-                   and the "कमेंट में लिंक है 👇" ending.
+Every morning this writes, for the host (a woman in a saree) and for Guruji:
+  1. a scroll-stopping hook script (Gemini, from today's real astrology facts,
+     one of 12 rotating hook formats, strict safety checks), and
+  2. a ready-to-paste Veo prompt: keep-the-same-person instructions, scene,
+     framing, voice, and the exact Hindi dialogue ending with "कमेंट में लिंक है।"
+
+The owner copies the prompt (🎬 Reels tab), makes the 8-second video in the
+Gemini app with the presenter's photo attached, and uploads it in the panel.
+reels-post then posts it at 12:30 PM (host) and 7:30 PM (Guruji) — only when
+"Auto-post promo reels" is ON in ⚙️ Settings.
+(Veo in the Gemini app has no free official API, so this one step stays manual.)
 """
 
 from __future__ import annotations
@@ -20,18 +19,13 @@ from __future__ import annotations
 import json
 import logging
 import re
-import subprocess
 from dataclasses import dataclass
 from datetime import date
-from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
-
-from reels.rashifal import RASHIS, Day, compute_day, problems as base_problems
-from reels.render import FPS, GOLD, H, W, body_font, duration, tanpura, title_font
+from reels.rashifal import Day
+from reels.rashifal import problems as base_problems
 
 log = logging.getLogger("reels.promo")
-PRESENTERS_DIR = Path(__file__).parent / "assets" / "presenters"
 ENDING_TEXT = "कमेंट में लिंक है।"
 
 
@@ -41,24 +35,34 @@ class Presenter:
     label: str            # shown in the admin panel
     slot: int             # position in the day's list (after the 12 rashis)
     post_hour: float      # India time
-    voice: str
-    style: str
-    persona: str
+    persona: str          # for the script writer
+    look: str             # for Veo: keep the same person
+    scene: str            # for Veo: where and how
+    voice: str            # for Veo: how they sound
 
 
 PRESENTERS = {
     "host": Presenter(
-        key="host", label="प्रोमो · होस्ट", slot=12, post_hour=12.5, voice="Sulafat",
-        style="Say this in Hindi like a warm, confident young Indian woman sharing a secret with a close friend "
-              "— intriguing, soft and natural, never salesy: ",
+        key="host", label="प्रोमो · होस्ट", slot=12, post_hour=12.5,
         persona="a warm, graceful young Indian woman who introduces Guruji. She speaks like a close friend "
                 "sharing something intriguing — curious, confident, a little mysterious. Never flirty, never about "
-                "her own looks or romance with the viewer."),
+                "her own looks or romance with the viewer.",
+        look="the woman in the attached photo. Keep her face, long wavy black hair, bindi, gold jewellery and "
+             "purple saree exactly the same as in the photo",
+        scene="a warm, softly lit room with a framed golden zodiac chart and a glowing brass diya behind her. "
+              "Elegant medium close-up from the shoulders up, graceful and tasteful. She looks straight into the "
+              "camera with a warm, knowing smile, small natural head movements and one gentle hand gesture",
+        voice="a soft, warm, confident young Indian woman's voice"),
     "guruji": Presenter(
-        key="guruji", label="प्रोमो · गुरुजी", slot=13, post_hour=19.5, voice="Charon",
-        style="Say this in Hindi like a kind, wise elderly Indian guru speaking gently to a family member: ",
+        key="guruji", label="प्रोमो · गुरुजी", slot=13, post_hour=19.5,
         persona="Guruji himself — a kind, wise elderly Vedic astrologer, calm and fatherly, speaking directly "
-                "to the viewer."),
+                "to the viewer.",
+        look="the elderly man in the attached photo. Keep his face, white hair and beard, round gold glasses, red "
+             "tilak, saffron kurta, rudraksha mala and cream shawl exactly the same as in the photo",
+        scene="his study with old books, brass pots and marigold garlands in warm morning light. Medium shot, "
+              "seated at his wooden table with a kundli chart and a small diya. He looks into the camera with a "
+              "kind smile and natural, slow movements",
+        voice="a calm, deep, warm elderly Indian man's voice, speaking slowly"),
 }
 
 # Hook formats that stop the scroll. Each day each presenter gets a different one.
@@ -94,19 +98,15 @@ FORMATS = [
 FALLBACK = {
     "host": [
         ("आपकी राशि बताती है आप क्या छुपाते हैं",
-         "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते। गुरुजी आपका स्वभाव बता देते हैं — "
-         "पहली रीडिंग बिल्कुल मुफ़्त है।"),
+         "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात छुपाते हैं…"),
         ("सबका ख़याल… पर आपका?",
-         "क्या आप भी सबका ख़याल रखते हैं, पर अपनी बात मन में रख लेते हैं? आपकी कुंडली में इसकी वजह छुपी है। "
-         "गुरुजी से एक बार बात कीजिए।"),
+         "क्या आप भी सबका ख़याल रखते हैं, पर अपनी बात मन में रख लेते हैं?"),
     ],
     "guruji": [
         ("आपकी कुंडली क्या कहती है?",
-         "बेटा, हर किसी की कुंडली में उसकी ताक़त छुपी होती है। अपनी जन्म तारीख़ बताइए, मैं आपका स्वभाव प्यार से "
-         "समझाऊँगा। पहली रीडिंग मुफ़्त है।"),
+         "बेटा, आपकी कुंडली में आपकी सबसे बड़ी ताक़त छुपी है… आइए, साथ में देखें।"),
         ("डरिए मत, समझिए",
-         "ग्रहों से डरने की ज़रूरत नहीं, उन्हें समझने की ज़रूरत है। हर समय कुछ सिखाता है। आइए, आपकी कुंडली "
-         "साथ में देखते हैं।"),
+         "ग्रहों से डरिए मत, उन्हें समझिए… हर समय कुछ अच्छा सिखाता है।"),
     ],
 }
 
@@ -120,7 +120,7 @@ PROMO_BANNED = re.compile(
 def problems(hook: str, spoken: str) -> list[str]:
     out = [p for p in base_problems(spoken) if p != "length"]
     words = len(spoken.split())
-    if words < 16 or words > 38:
+    if words < 7 or words > 17:
         out.append("length")
     if not hook or len(hook.split()) > 9:
         out.append("hook_length")
@@ -145,12 +145,11 @@ astrology chat service in India. The goal: STOP THE SCROLL in the first 2 second
 them want to talk to Guruji.
 
 Rules:
-- Spoken script: simple everyday Hindi in Devanagari, 20–32 words (about 10 seconds), short sentences,
-  natural pauses (…).
+- Spoken script: simple everyday Hindi in Devanagari, 9–15 words — it must fit in an 8-second video
+  together with the closing line. One or two short sentences.
 - The FIRST sentence is the hook — curiosity, a relatable feeling, or a surprising truth. No greetings like
   "नमस्ते दोस्तों".
-- End by inviting them to talk to Guruji (e.g. "गुरुजी से अपनी कुंडली पर बात कीजिए।"). Do NOT say where the link
-  is — that line is added separately.
+- Do NOT say where the link is — "कमेंट में लिंक है" is added after your script.
 - Use only the astrology facts given. Positive and hopeful. NEVER: fear (bad times coming, dosh, curse), death,
   illness, accidents, court cases, pregnancy, money guarantees, "100%", "guaranteed", miracles, fake reviews or
   stories about real customers, urgency ("last chance", "limited time"), anything flirty or about looks.
@@ -201,146 +200,17 @@ def caption(script: dict, d: Day, link: str, platform: str) -> str:
     return "\n".join(lines)
 
 
-# ------------------------------------------------------------------ pictures
-def presenter_photo(who: str) -> Path:
-    return PRESENTERS_DIR / f"{who}.png"
+def dialogue(script: dict) -> str:
+    return f"{script['spoken'].rstrip()} {ENDING_TEXT}"
 
 
-def background(who: str) -> Image.Image:
-    """The presenter's own photo, blurred and darkened, filling the 9:16 frame."""
-    src = Image.open(presenter_photo(who)).convert("RGB")
-    scale = max(W / src.width, H / src.height)
-    big = src.resize((int(src.width * scale) + 1, int(src.height * scale) + 1), Image.LANCZOS)
-    left, top = (big.width - W) // 2, (big.height - H) // 2
-    bg = big.crop((left, top, left + W, top + H)).filter(ImageFilter.GaussianBlur(28))
-    dark = Image.new("RGB", (W, H), (10, 4, 2))
-    return Image.blend(bg, dark, 0.45)
-
-
-def wrap(text: str, f, max_w: int) -> list[str]:
-    lines, cur = [], ""
-    for word in text.split():
-        trial = f"{cur} {word}".strip()
-        if cur and f.getlength(trial) > max_w:
-            lines.append(cur)
-            cur = word
-        else:
-            cur = trial
-    return lines + ([cur] if cur else [])
-
-
-def overlay(hook: str) -> Image.Image:
-    """Hook headline on top + small AI tag."""
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    for size in range(96, 58, -4):
-        f = title_font(size)
-        lines = wrap(hook, f, 960)
-        if len(lines) <= 2:
-            break
-    y = 250 - (len(lines) - 1) * size * 0.6
-    for line in lines:
-        for dx, dy in ((0, 5), (3, 3), (-3, 3)):
-            d.text((W / 2 + dx, y + dy), line, font=f, fill=(0, 0, 0, 170), anchor="mm")
-        d.text((W / 2, y), line, font=f, fill=GOLD + (255,), anchor="mm")
-        y += size * 1.2
-    tag = body_font(30, "Medium")
-    label = "AI वीडियो"
-    w = tag.getlength(label) + 34
-    d.rounded_rectangle((W - w - 34, 34, W - 34, 84), radius=25, fill=(0, 0, 0, 110))
-    d.text((W - 34 - w / 2, 59), label, font=tag, fill=(255, 255, 255, 200), anchor="mm")
-    return img
-
-
-def subtitle(text: str) -> Image.Image:
-    img = Image.new("RGBA", (W, 260), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    f = body_font(64, "Bold")
-    lines = wrap(text, f, 940)[:2]
-    y = 130 - (len(lines) - 1) * 42
-    for line in lines:
-        d.text((W / 2, y), line, font=f, fill=(255, 255, 255, 255), anchor="mm", stroke_width=7,
-               stroke_fill=(0, 0, 0, 235))
-        y += 84
-    return img
-
-
-def ending_card() -> Image.Image:
-    img = Image.new("RGBA", (W, 300), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((90, 20, W - 90, 280), radius=40, fill=(255, 196, 70, 245))
-    d.text((W / 2, 110), "कमेंट में लिंक है", font=title_font(92), fill=(60, 20, 5, 255), anchor="mm")
-    ax, ay = W / 2, 215
-    d.polygon([(ax - 46, ay - 26), (ax + 46, ay - 26), (ax, ay + 34)], fill=(60, 20, 5, 255))
-    return img
-
-
-def chunks(spoken: str, n_words: int = 4) -> list[str]:
-    words = spoken.replace("…", "… ").split()
-    out, cur = [], []
-    for w in words:
-        cur.append(w)
-        if len(cur) >= n_words or w.endswith(("।", "?", "…", ",")):
-            out.append(" ".join(cur))
-            cur = []
-    return out + ([" ".join(cur)] if cur else [])
-
-
-def compose(script: dict, talking: Path, speech_seconds: float, out: Path, work: Path) -> Path:
-    """Put the talking video into a finished 9:16 reel."""
-    work.mkdir(parents=True, exist_ok=True)
-    who = script["who"]
-    bg = work / f"bg-{who}.png"
-    background(who).save(bg)
-    ov = work / f"ov-{who}.png"
-    overlay(script["hook"]).save(ov)
-    end = work / "ending.png"
-    ending_card().save(end)
-    music = tanpura(work / "tanpura.wav")
-    total = duration(talking)
-    parts = chunks(script["spoken"])
-    weights = [max(len(c), 6) for c in parts]
-    t, subs = 0.0, []
-    for i, (c, wgt) in enumerate(zip(parts, weights)):
-        span = speech_seconds * wgt / sum(weights)
-        path = work / f"sub-{who}-{i}.png"
-        subtitle(c).save(path)
-        subs.append((path, t, t + span))
-        t += span
-    cmd = ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.2f}", "-i", str(bg),
-           "-i", str(talking), "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.2f}", "-i", str(ov),
-           "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.2f}", "-i", str(end), "-i", str(music)]
-    for path, _, _ in subs:
-        cmd += ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.2f}", "-i", str(path)]
-    graph = ["[1:v]scale=1000:1000:flags=lanczos,setsar=1[tv]",
-             "[0:v][tv]overlay=x=40:y=430:shortest=1[a0]", "[a0][2:v]overlay=0:0[a1]"]
-    last = "a1"
-    for i, (_, a, b) in enumerate(subs):
-        graph.append(f"[{last}][{5 + i}:v]overlay=0:1370:enable='between(t,{a:.2f},{b:.2f})'[s{i}]")
-        last = f"s{i}"
-    end_at = speech_seconds + 0.15
-    graph.append(f"[3:v]format=rgba,fade=t=in:st={end_at:.2f}:d=0.25:alpha=1[e]")
-    graph.append(f"[{last}][e]overlay=0:1360,format=yuv420p[v]")
-    graph.append(f"[4:a]atrim=0:{total:.2f},asetpts=N/SR/TB,volume=0.35[m]")
-    graph.append(f"[1:a]aresample=48000,volume=1.6[sp];[sp][m]amix=inputs=2:duration=first:normalize=0,"
-                 f"afade=t=out:st={total - 0.5:.2f}:d=0.5,alimiter=limit=0.95[a]")
-    cmd += ["-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]", "-t", f"{total:.2f}",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", str(FPS), "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(out)]
-    subprocess.run(cmd, check=True)
-    return out
-
-
-def join_audio(speech: Path, ending: Path, out: Path, gap: float = 0.35) -> float:
-    """speech + short pause + ending line → one file for the talking face. Returns where the ending starts."""
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(speech), "-i", str(ending), "-filter_complex",
-                    f"[0:a]aresample=16000,apad=pad_dur={gap}[a];[1:a]aresample=16000[b];[a][b]concat=n=2:v=0:a=1",
-                    "-ac", "1", "-ar", "16000", str(out)], check=True)
-    return duration(speech) + gap
-
-
-def today_day(day: date) -> Day:
-    return compute_day(day)
-
-
-__all__ = ["PRESENTERS", "FORMATS", "write_script", "compose", "join_audio", "caption", "problems", "RASHIS"]
+def veo_prompt(script: dict) -> str:
+    """Ready to paste into the Gemini app (Video / Veo), with the presenter's photo attached."""
+    p = PRESENTERS[script["who"]]
+    return (f"Create a photorealistic vertical 9:16 video, 8 seconds long, using {p.look}.\n"
+            f"Scene: {p.scene}.\n"
+            f"Speech: in clear, natural Hindi, in {p.voice}, with perfect lip sync, say exactly:\n"
+            f"\"{dialogue(script)}\"\n"
+            "On the last line, gently point downwards.\n"
+            "No subtitles, no on-screen text, no logos, no background music. Natural lighting, real skin texture, "
+            "cinematic but realistic.")
