@@ -516,3 +516,9 @@ def test_meta_helper_finds_business_owned_page():
     out = meta_page.exchange(body, httpx.Client(transport=httpx.MockTransport(handler)))
     assert [(p["id"], p["token"], p["missing"]) for p in out["pages"]] == [("555", "PT", [])]
     assert out["account"] == "Owner" and out["missing_on_user"] == []
+
+
+def test_forced_test_post_ignores_switch():
+    s = _memory_with_reels()
+    log = post_due(s, FakeMeta(), lambda u: b"v", datetime(2026, 12, 9, 19, 0, tzinfo=IST), limit=1, force=True)
+    assert log == ["मेष: posted"] and s.reels_since(DAY)[1]["status"] == "ready"

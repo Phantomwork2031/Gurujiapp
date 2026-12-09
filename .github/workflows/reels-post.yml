@@ -7,7 +7,12 @@ name: reels-post
 on:
   schedule:
     - cron: "35 0-11 * * *"      # 06:05 … 17:05 IST
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Post ONE reel now, even if auto-posting is off (for testing)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,4 +40,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -q -r requirements.txt
-      - run: python -m reels.run post
+      - name: Post
+        env:
+          TEST_POST: ${{ github.event.inputs.test }}
+        run: |
+          if [ "$TEST_POST" = "true" ]; then
+            python -m reels.run post --force --limit 1
+          else
+            python -m reels.run post
+          fi

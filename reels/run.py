@@ -177,7 +177,7 @@ def meta_from_env():
                 s.graph_api_version)
 
 
-def post_due(store, meta, download, at: datetime | None = None, limit: int = 2) -> list[str]:
+def post_due(store, meta, download, at: datetime | None = None, limit: int = 2, force: bool = False) -> list[str]:
     """Post up to `limit` reels whose time has come. Returns what happened (for the log)."""
     from reels.publish import PublishError
 
@@ -185,7 +185,7 @@ def post_due(store, meta, download, at: datetime | None = None, limit: int = 2) 
     day = at.astimezone(IST).date()
     skipped = store.reels_skip_before(day)
     done = [f"skipped {skipped} old reels"] if skipped else []
-    if not store.get_settings().get("posting_enabled", False):
+    if not force and not store.get_settings().get("posting_enabled", False):
         return done + ["auto-posting is OFF in the admin settings"]
     if meta is None:
         return done + ["Meta keys are not set"]
@@ -234,9 +234,10 @@ def cmd_post(args) -> int:
         r.raise_for_status()
         return r.content
 
-    for line in post_due(store, meta_from_env(), download):
+    lines = post_due(store, meta_from_env(), download, limit=args.limit, force=args.force)
+    for line in lines:
         print(line)
-    return 0
+    return 1 if args.force and not any(": posted" in x for x in lines) else 0
 
 
 def cmd_cleanup(args) -> int:
@@ -263,7 +264,9 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("record")
     r.add_argument("--manifest", default="out/manifest.json")
     r.add_argument("--base-url", required=True)
-    sub.add_parser("post")
+    po = sub.add_parser("post")
+    po.add_argument("--force", action="store_true", help="post even if auto-posting is OFF (one-off test)")
+    po.add_argument("--limit", type=int, default=2)
     c = sub.add_parser("cleanup")
     c.add_argument("--keep-days", type=int, default=7)
     args = p.parse_args(argv)
