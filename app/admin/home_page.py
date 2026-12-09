@@ -98,15 +98,17 @@ def build_home(svc) -> str:
         todo.append(f'<a class="todo" href="/admin/chats">⏸ Paused chats<b>{s["paused_chats"]}</b></a>')
     if queued:
         todo.append(f'<a class="todo" href="/admin/chats">🕓 Replies pending (will send automatically)<b>{queued}</b></a>')
+    today = now().astimezone(IST).date()
     try:
-        today_reels = store.reels_since(now().astimezone(IST).date())
+        week_reels = store.reels_since(today - timedelta(days=7))
     except Exception:  # noqa: BLE001
-        today_reels = []
+        week_reels = []
+    today_reels = [r for r in week_reels if r["day"] == today]
     if today_reels:
         posted = sum(1 for r in today_reels if r["status"] == "posted")
         todo.append(f'<a class="todo" href="/admin/reels">🎬 Today\'s reels: {len(today_reels)} made · {posted} posted'
                     '<b>→</b></a>')
-    elif now().astimezone(IST).hour >= 6:
+    elif week_reels and now().astimezone(IST).hour >= 6:     # reels are in use, but none today
         todo.append('<a class="todo hot" href="/admin/reels">🎬 No reels made yet today<b>→</b></a>')
     parts.append('<div class="sec">NEEDS ATTENTION</div>')
     parts.append("".join(todo) if todo else '<div class="allgood">✅ All good — nothing to do right now</div>')
