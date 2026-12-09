@@ -166,7 +166,8 @@ def cmd_promo_prep(args) -> int:
     ending = voice_dir / f"voice-{args.who}-ending.wav"
     try:
         if not ending.exists():
-            speak(promo.ENDING_TEXT, key, ending, voice=p.voice, style=p.style, limits=(0.8, 4.0))
+            # Short line: no style instructions, or the voice may read them out loud.
+            speak(promo.ENDING_TEXT, key, ending, voice=p.voice, style="", limits=(0.6, 3.5))
             print(f"NEW_VOICE={ending}")
         speak(script["spoken"], key, out / "speech.wav", voice=p.voice, style=p.style, tries=2,
               limits=expected_seconds(script["spoken"]))
