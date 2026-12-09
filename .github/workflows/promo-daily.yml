@@ -31,7 +31,7 @@ concurrency:
 jobs:
   promo:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300            # the talking face takes ~4 min of work per second of speech
     strategy:
       fail-fast: false
       matrix:

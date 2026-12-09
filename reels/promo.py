@@ -94,16 +94,16 @@ FORMATS = [
 FALLBACK = {
     "host": [
         ("आपकी राशि बताती है आप क्या छुपाते हैं",
-         "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते। गुरुजी आपकी जन्म तारीख़ से "
-         "आपका पूरा स्वभाव बता देते हैं — और पहली रीडिंग बिल्कुल मुफ़्त है।"),
+         "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते। गुरुजी आपका स्वभाव बता देते हैं — "
+         "पहली रीडिंग बिल्कुल मुफ़्त है।"),
         ("सबका ख़याल… पर आपका?",
          "क्या आप भी सबका ख़याल रखते हैं, पर अपनी बात मन में रख लेते हैं? आपकी कुंडली में इसकी वजह छुपी है। "
          "गुरुजी से एक बार बात कीजिए।"),
     ],
     "guruji": [
         ("आपकी कुंडली क्या कहती है?",
-         "बेटा, हर किसी की कुंडली में उसकी ताक़त छुपी होती है। अपनी जन्म तारीख़ बताइए, मैं आपका स्वभाव और "
-         "आने वाला समय प्यार से समझाऊँगा। पहली रीडिंग मुफ़्त है।"),
+         "बेटा, हर किसी की कुंडली में उसकी ताक़त छुपी होती है। अपनी जन्म तारीख़ बताइए, मैं आपका स्वभाव प्यार से "
+         "समझाऊँगा। पहली रीडिंग मुफ़्त है।"),
         ("डरिए मत, समझिए",
          "ग्रहों से डरने की ज़रूरत नहीं, उन्हें समझने की ज़रूरत है। हर समय कुछ सिखाता है। आइए, आपकी कुंडली "
          "साथ में देखते हैं।"),
@@ -120,7 +120,7 @@ PROMO_BANNED = re.compile(
 def problems(hook: str, spoken: str) -> list[str]:
     out = [p for p in base_problems(spoken) if p != "length"]
     words = len(spoken.split())
-    if words < 18 or words > 55:
+    if words < 16 or words > 38:
         out.append("length")
     if not hook or len(hook.split()) > 9:
         out.append("hook_length")
@@ -145,7 +145,8 @@ astrology chat service in India. The goal: STOP THE SCROLL in the first 2 second
 them want to talk to Guruji.
 
 Rules:
-- Spoken script: simple everyday Hindi in Devanagari, 22–45 words, short sentences, natural pauses (…).
+- Spoken script: simple everyday Hindi in Devanagari, 20–32 words (about 10 seconds), short sentences,
+  natural pauses (…).
 - The FIRST sentence is the hook — curiosity, a relatable feeling, or a surprising truth. No greetings like
   "नमस्ते दोस्तों".
 - End by inviting them to talk to Guruji (e.g. "गुरुजी से अपनी कुंडली पर बात कीजिए।"). Do NOT say where the link
