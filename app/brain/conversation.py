@@ -14,6 +14,12 @@ HOW IT WORKS
   Backup mode: if every AI service is busy, the rule-based flow below takes
   over (name -> date -> time -> place -> "sahi hai?"), so the chat never stops.
 
+Keeping people engaged (like a good astrologer, without fear or pressure):
+  - right after the kundli: a personal FIRST READING (their nature from Moon sign,
+    lagna, nakshatra, dasha — "aap apni takleef mann mein rakh lete hain…")
+  - Guruji remembers what they worry about (kaam, rishte, paisa…) and asks
+    about it when they come back the next day, with today's Moon for their rashi
+
 Extras that make it feel natural:
   - "namaste" / "radhe radhe" gets a greeting back, not treated as a name
   - a question asked early ("meri shaadi kab hogi?") is remembered and answered
@@ -38,10 +44,11 @@ from typing import Callable
 
 from app.brain import guardrails as g
 from app.brain import parsing as P
+from app.brain import traits
 from app.brain.guruji import GurujiBrain
 from app.brain.llm import AllProvidersBusy
-from app.brain.prompt import INTAKE_PROMPT, WELCOME_HI, format_facts
-from app.kundli.chart import compute_chart, transits
+from app.brain.prompt import INTAKE_PROMPT, WELCOME_HI, first_reading_request, format_facts
+from app.kundli.chart import Position, _julian_day, _planet_longitudes, compute_chart, transits
 from app.kundli.geo import GeocoderUnavailable, Place, PlaceNotFound, geocode
 
 log = logging.getLogger("guruji.conversation")
@@ -88,6 +95,7 @@ S = {
              "{name} ji, {date}{time}, {place} — aapki kundli dekh li 🙏\nAb bataiye, kya jaanna chahte hain?"),
     "done_pending": ("{name} जी, {date}{time}, {place} — आपकी कुंडली देख ली 🙏",
                      "{name} ji, {date}{time}, {place} — aapki kundli dekh li 🙏"),
+    "ready_short": ("धन्यवाद 🙏 आपकी कुंडली बन गई।", "Dhanyavaad 🙏 Aapki kundli ban gayi."),
     "ready_pending": ("धन्यवाद 🙏 आपकी कुंडली बन गई। अब आपके सवाल पर आते हैं…",
                       "Dhanyavaad 🙏 Aapki kundli ban gayi. Ab aapke sawaal par aate hain…"),
 }
@@ -126,11 +134,12 @@ class Conversation:
     def __init__(self, brain: GurujiBrain | None = None,
                  geocoder: Callable[[str], Place] = geocode,
                  today: Callable[[], date] = date.today,
-                 smart_intake: bool = True):
+                 smart_intake: bool = True, first_reading: bool = False):
         self.brain = brain or GurujiBrain()
         self.geocoder = geocoder
         self.today = today
         self.smart_intake = smart_intake
+        self.first_reading = first_reading
 
     # ------------------------------------------------------------ public
     def start(self) -> Turn:
@@ -158,7 +167,9 @@ class Conversation:
 
         step = state.get("step", "name")
         if step == "chat":
+            state.pop("after_reading", None)
             if not CORRECTION.search(text):
+                note_concern(state, text)
                 return self._answer(state, text)
             state["step"] = step = "intake"          # "meri date galat hai" -> update details
         if step == "confirm":                         # only reached in backup mode
@@ -279,6 +290,10 @@ class Conversation:
         state["step"] = "chat"
         pending = state.pop("pending_question", None)
         if not pending:
+            reading = self._reading(state, deva)
+            if reading:
+                reading.replies.insert(0, say("ready_short", deva))
+                return reading
             return Turn([say("ready", deva)], state, is_minor=bool(state.get("is_minor")))
         answer_turn = self._answer(state, pending)
         answer_turn.replies.insert(0, say("ready_pending", deva))
@@ -462,8 +477,13 @@ class Conversation:
         d = P.say_date(date.fromisoformat(state["dob"]), deva)
         tm = (", " + P.say_time(time.fromisoformat(state["time"]), deva)) if state.get("time") else ""
         pending = state.pop("pending_question", None)
-        key = "done_pending" if pending else "done"
+        reading = None if pending else self._reading(state, deva)
+        key = "done_pending" if (pending or reading) else "done"
         summary = say(key, deva, name=state["name"], date=d, time=tm, place=state["place"])
+        if reading:
+            reading.replies.insert(0, summary)
+            reading.flags = flags + reading.flags
+            return reading
         if not pending:
             return Turn([summary], state, flags=flags, is_minor=bool(state.get("is_minor")), **meta)
         answer = self._answer(state, pending)
@@ -544,6 +564,62 @@ class Conversation:
                     tokens=reply.input_tokens + reply.output_tokens, detail=reply.detail,
                     answered=not reply.queued and not reply.pause_chat)
 
+    def _reading(self, state: dict, deva: bool) -> Turn | None:
+        """Guruji's first personal reading. None if switched off or the AI can't do it right now."""
+        if not self.first_reading:
+            return None
+        try:
+            reply = self.brain.reply(first_reading_request(deva), self.facts_text(state), [],
+                                     known_minor=bool(state.get("is_minor")))
+        except Exception:  # noqa: BLE001 — never block the chat over the extra reading
+            log.exception("First reading failed")
+            return None
+        if reply.queued or reply.pause_chat or not reply.text or any(f.startswith("fallback") for f in reply.flags):
+            return None
+        state["history"] = [{"role": "user", "content": "(kundli ban gayi — pehli baat)"},
+                            {"role": "assistant", "content": reply.text}]
+        state["after_reading"] = True
+        return Turn([reply.text], state, flags=["first_reading", *reply.flags], is_minor=reply.is_minor,
+                    provider=reply.provider, model=reply.model, seconds=reply.seconds,
+                    tokens=reply.input_tokens + reply.output_tokens, answered=False)
+
+    def welcome_back(self, state: dict, at: datetime) -> str | None:
+        """A short daily hello when someone returns: today's Moon for their rashi + their last worry."""
+        if state.get("step") != "chat" or not state.get("dob") or state.get("lat") is None:
+            return None
+        deva = state.get("deva", True)
+        try:
+            birth_time = time.fromisoformat(state["time"]) if state.get("time") else None
+            natal = compute_chart(date.fromisoformat(state["dob"]), birth_time, state["lat"], state["lon"],
+                                  state.get("tz", "Asia/Kolkata")).moon.rashi_index
+            today_moon = Position("Moon", _planet_longitudes(_julian_day(at))["Moon"][0]).rashi_index
+        except Exception:  # noqa: BLE001
+            log.exception("welcome_back failed")
+            return None
+        house = (today_moon - natal) % 12 + 1
+        theme = traits.HOUSE_THEME[house][0 if deva else 1]
+        if house in traits.GOOD_HOUSES:
+            tone = ("के लिए अच्छा दिन है" if deva else "ke liye achha din hai")
+        elif house in traits.CAREFUL_HOUSES:
+            tone = ("में आज धीरज से चलें, शाम तक मन हल्का होगा" if deva else
+                    "mein aaj dheeraj se chalein, shaam tak mann halka hoga")
+        else:
+            tone = ("पर ध्यान देने का दिन है" if deva else "par dhyaan dene ka din hai")
+        name = state.get("name") or ""
+        concern = state.get("concern")
+        if concern == "mann":
+            ask = ("पिछली बार आपका मन थोड़ा परेशान था — अब कैसा है?" if deva else
+                   "Pichhli baar aapka mann thoda pareshaan tha — ab kaisa hai?")
+        elif concern in traits.CONCERN_WORDS:
+            word = traits.CONCERN_WORDS[concern][0 if deva else 1]
+            ask = (f"पिछली बार आपने {word} की बात की थी — अब कैसा चल रहा है?" if deva else
+                   f"Pichhli baar aapne {word} ki baat ki thi — ab kaisa chal raha hai?")
+        else:
+            ask = "आज मन में क्या चल रहा है?" if deva else "Aaj mann mein kya chal raha hai?"
+        if deva:
+            return f"नमस्ते {name} जी 🙏 आज चंद्रमा आपकी राशि से {house}वें भाव में है — {theme} {tone}।\n{ask}"
+        return f"Namaste {name} ji 🙏 Aaj Chandrama aapki rashi se {house}ve bhaav mein hai — {theme} {tone}.\n{ask}"
+
     def answer_queued(self, state: dict) -> Turn | None:
         """Try again to answer a question that arrived while the AI was busy."""
         state = dict(state)
@@ -554,6 +630,15 @@ class Conversation:
 
 
 # ---------------------------------------------------------------- module helpers
+_CONCERN_RX = {k: re.compile(v, re.IGNORECASE) for k, v in traits.CONCERNS.items()}
+
+
+def note_concern(state: dict, text: str) -> None:
+    """Remember what the person is worried about (first match wins), to ask about it next time."""
+    for key, rx in _CONCERN_RX.items():
+        if rx.search(text):
+            state["concern"] = key
+            return
 CORRECTION = re.compile(
     r"(galat|गलत|ग़लत|sahi\s*nahi|सही\s*नहीं|wrong|badal|बदल|change|actually|asal\s*mein|असल\s*में)"
     r".{0,40}(date|tareekh|tarikh|तारीख|tithi|तिथि|janm|जन्म|samay|time|समय|baje|बजे|jagah|जगह|place|shehar|शहर|naam|नाम)"

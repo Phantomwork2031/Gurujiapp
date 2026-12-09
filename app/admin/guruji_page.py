@@ -21,7 +21,7 @@ from app.brain.conversation import Conversation, new_state
 from app.brain.prompt import WELCOME_HI
 
 router = APIRouter(prefix="/admin/guruji", dependencies=[Depends(require_admin)])
-_conversation = Conversation()
+_conversation = Conversation(first_reading=True)
 
 
 class ChatIn(BaseModel):

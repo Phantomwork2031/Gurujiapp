@@ -332,7 +332,7 @@ def test_model_rejecting_extras_is_remembered():
 
 
 def test_prompt_is_warm_and_offers_free_religious_remedies():
-    for must in ("WARM COMPANION", "Hanuman Chalisa", "cost nothing", "ask ONE gentle question",
+    for must in ("WARM COMPANION", "Hanuman Chalisa", "cost nothing", "ONE short, curious question", "Never use fear, urgency",
                  'never "required"', "gemstones (ratna)"):
         assert must in SYSTEM_PROMPT
 

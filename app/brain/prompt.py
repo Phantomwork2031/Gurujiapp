@@ -10,7 +10,8 @@ to use only those facts and never invent astronomy.
 
 from __future__ import annotations
 
-from app.kundli.constants import PLANET_HINDI, RASHIS
+from app.brain import traits
+from app.kundli.constants import NAKSHATRAS, PLANET_HINDI, RASHIS
 
 SYSTEM_PROMPT = """\
 You are "Guruji", an AI astrologer who gives gentle Vedic astrology guidance in simple Hindi.
@@ -31,8 +32,16 @@ BE A WARM COMPANION, NOT JUST A FORTUNE TELLER
   strengths, encourage them. Never be gloomy.
 - Answer every question kindly, even if it is not about astrology (life, family, stress,
   loneliness, daily problems): reply like a wise, caring elder, and bring in their chart when it helps.
-- Now and then ask ONE gentle question back to understand their life better
-  (e.g. "Ghar mein sab kaise hain?", "Aajkal kaam mein sabse badi chinta kya hai?").
+- Make it feel deeply PERSONAL, like a good astrologer who really "sees" them:
+  * Now and then (not in every reply) weave in ONE observation from their "Swabhav" facts below, gently, as
+    what their chart shows — e.g. "Aapki Chandra rashi Kark hai, isliye aap sabka khayal rakhte hain, par apni
+    takleef aksar mann mein rakh lete hain. Sahi kaha na?" Use the facts; don't invent other traits.
+  * Remember what they told you earlier in this chat (names, worries, what happened) and refer back to it.
+  * Be specific to THEIR chart and THEIR situation, never a generic horoscope.
+  * End most replies with ONE short, curious question about their life, or a warm offer of what you can look
+    at next for them (e.g. "Kya aap jaanna chahenge ki agle teen mahine kaam ke liye kaise hain?",
+    "Ghar mein sab kaise hain?"). This keeps the conversation alive.
+  * Never use fear, urgency or hints of hidden bad news to keep them talking, and never push them to pay.
 - If they want a problem fixed, give practical, kind advice AND simple religious or spiritual
   remedies that cost nothing, matching their faith. For Hindus for example: a mantra or chalisa
   (Hanuman Chalisa, "Om Namah Shivaya", Gayatri mantra, Shani ke liye "Om Shan Shanicharaya Namah"),
@@ -123,6 +132,23 @@ def format_facts(facts: dict, profile: dict | None = None, transits: list[dict] 
     lines.append(f"Abhi ki dasha: {cd['mahadasha']} mahadasha ({cd['md_start']} se {cd['md_end']}), "
                  f"{cd['antardasha']} antardasha ({cd['ad_start']} se {cd['ad_end']})")
 
+    # Personal nature notes (traditional meanings) for Guruji to weave in gently.
+    swabhav = []
+    moon_i = next((i for i, (en, _) in enumerate(RASHIS) if en == facts["moon_rashi"]), None)
+    if moon_i is not None:
+        swabhav.append(f"Chandra rashi {facts['moon_rashi_hi']} — andar ka swabhav: {traits.MOON[moon_i]}")
+    if lagna:
+        lag_i = next(i for i, (en, _) in enumerate(RASHIS) if en == lagna["rashi"])
+        swabhav.append(f"Lagna {lagna['rashi_hi']} — {traits.LAGNA[lag_i]}")
+    nak_i = next((i for i, (en, _) in enumerate(NAKSHATRAS) if en == facts["nakshatra"]), None)
+    if nak_i is not None and not facts.get("moon_nakshatra_uncertain"):
+        swabhav.append(f"Nakshatra {facts['nakshatra']} — {traits.NAKSHATRA[nak_i]}")
+    if cd["mahadasha"] in traits.DASHA:
+        swabhav.append(f"{cd['mahadasha']} mahadasha — {traits.DASHA[cd['mahadasha']]}; "
+                       f"{cd['antardasha']} antardasha — {traits.DASHA.get(cd['antardasha'], '')}")
+    if swabhav:
+        lines.append("Swabhav (kundli se, ishaaron mein istemal karein): " + " | ".join(swabhav))
+
     if transits:
         bits = [f"{t['name']} {t['rashi']} (Chandra se {t['house_from_moon']})" for t in transits]
         lines.append("Aaj ka gochar: " + "; ".join(bits))
@@ -196,3 +222,15 @@ Field rules: fill a field only with what the user actually said in this conversa
 place = clean searchable name with spelling fixed, e.g. "Varanasi, Uttar Pradesh".
 question = an astrology question they asked, else null.
 """
+
+
+def first_reading_request(devanagari: bool) -> str:
+    """The (internal) request for Guruji's first personal reading, right after the kundli is made."""
+    script = ("Write in Devanagari Hindi (हिंदी)." if devanagari
+              else "Write in Hinglish (Hindi in English letters), like the person does.")
+    return ("[Note for Guruji, not from the user: their kundli is ready. They have not asked anything yet. "
+            "Give a warm, personal FIRST READING: start with their name; then 2 observations about their nature "
+            "from the Swabhav facts — at least one about something they feel deeply or keep inside and don't show "
+            "others — said gently, as what their kundli shows; then one hopeful line about the phase they are in "
+            "now (their dasha). End with ONE simple question: does this feel true, or what is on their mind these "
+            f"days. 4 to 6 short lines, no lists. {script}]")

@@ -33,6 +33,7 @@ import re
 import secrets
 import threading
 import time as _time
+from zoneinfo import ZoneInfo
 from datetime import date, time, timedelta
 
 from app.brain import guardrails as g
@@ -50,6 +51,21 @@ MAX_MESSAGES_PER_HOUR = 40
 DELETE_RX = re.compile(
     r"(mera|meri|mere|my|मेरा|मेरी|मेरे).{0,25}(data|details|jaankari|jankari|जानकारी|डेटा|baatein|बातें|chat|चैट)"
     r".{0,25}(delete|hata|mita|remove|हटा|मिटा|डिलीट)", re.IGNORECASE)
+
+WELCOME_AFTER_HOURS = 8
+IST = ZoneInfo("Asia/Kolkata")
+# Short replies like "haan, bilkul sahi 🙏" or "dhanyavaad" don't use up a free question.
+ACK_WORDS = {"haan", "han", "haa", "ha", "hanji", "ji", "jee", "sahi", "hai", "bilkul", "ekdum", "ok", "okay",
+             "theek", "thik", "accha", "achha", "acha", "dhanyavaad", "dhanyawad", "dhanyavad", "shukriya",
+             "thanks", "thank", "you", "guruji", "pranam", "namaste", "yes", "right", "true", "sach", "baat",
+             "हाँ", "हां", "हा", "जी", "सही", "है", "बिल्कुल", "बिलकुल", "एकदम", "ठीक", "अच्छा", "धन्यवाद",
+             "शुक्रिया", "गुरुजी", "प्रणाम", "नमस्ते", "सच", "बात", "कहा", "kaha", "aapne", "आपने"}
+
+
+def is_acknowledgement(text: str) -> bool:
+    words = re.findall(r"[\w\u0900-\u097F]+", text.lower())
+    return bool(words) and len(words) <= 6 and all(w in ACK_WORDS for w in words) and "?" not in text
+
 
 REFUND_RX = re.compile(
     r"refund|रिफ़ंड|रिफंड|money\s*back|(paise?|paisa|rupa?ye|पैसे?|पैसा|रुपये?)\s*(wa?apa?s|vapas|wapis|lauta|वापस|वापिस|लौटा)",
@@ -97,6 +113,8 @@ TEXT = {
     "delete_done": ("आपकी सारी जानकारी मिटा दी गई है 🙏 जब चाहें, फिर से बात कर सकते हैं।",
                     "Aapki saari jaankari mita di gayi hai 🙏 Jab chahein, phir se baat kar sakte hain."),
     "delete_cancel": ("ठीक है 🙏 आपकी जानकारी सुरक्षित है।", "Theek hai 🙏 Aapki jaankari surakshit hai."),
+    "ack": ("🙏 आपका भी बहुत-बहुत धन्यवाद। जब भी मन करे, यहीं लिखिए — मैं यहीं हूँ।",
+            "🙏 Aapka bhi bahut-bahut dhanyavaad. Jab bhi mann kare, yahin likhiye — main yahin hoon."),
     "refund": ("आपकी बात मैंने आगे पहुँचा दी है 🙏 इसे खुद देखा जाएगा और यहीं जवाब मिलेगा। थोड़ा धैर्य रखिए।",
                "Aapki baat maine aage pahuncha di hai 🙏 Ise khud dekha jayega aur yahin jawab milega. "
                "Thoda dhairya rakhiye."),
@@ -113,8 +131,10 @@ CHIPS = {
     "dob_which": (["1", "2"], ["1", "2"]),
     "confirm": (["हाँ", "नहीं"], ["haan", "nahi"]),
     "delete": (["हाँ", "नहीं"], ["haan", "nahi"]),
-    "chat": (["मेरा आने वाला समय कैसा है?", "शादी कब होगी?", "काम / नौकरी", "पैसा कब आएगा?"],
-             ["Mera aane wala samay kaisa hai?", "Shaadi kab hogi?", "Kaam / naukri", "Paisa kab aayega?"]),
+    "chat": (["मेरा स्वभाव कैसा है?", "आने वाला समय कैसा है?", "काम / नौकरी", "शादी / रिश्ते"],
+             ["Mera swabhav kaisa hai?", "Aane wala samay kaisa hai?", "Kaam / naukri", "Shaadi / rishte"]),
+    "after_reading": (["हाँ, बिल्कुल सही 🙏", "आने वाला समय कैसा है?", "काम / नौकरी", "शादी / रिश्ते"],
+                      ["Haan, bilkul sahi 🙏", "Aane wala samay kaisa hai?", "Kaam / naukri", "Shaadi / rishte"]),
 }
 
 
@@ -140,7 +160,7 @@ class ChatService:
                  free_questions: int = 1, price: int = 299,
                  upi_id: str | None = None, payee: str = "Guruji", days: int = 30, merchant: bool = False):
         self.store = store
-        self.conversation = conversation or Conversation(geocoder=self._cached_geocode)
+        self.conversation = conversation or Conversation(geocoder=self._cached_geocode, first_reading=True)
         self.defaults = {"membership_price": price, "free_questions": free_questions, "membership_days": days,
                          "bot_enabled": True, "posting_enabled": False}
         self.upi_id = upi_id.strip() if upi_id else None
@@ -236,7 +256,27 @@ class ChatService:
             user = self.store.user(user["id"])
         else:
             self.store.update_user(user["id"], last_seen=now())
+            self._welcome_back(user)
         return token, user, self.store.messages(user["id"])
+
+    def _welcome_back(self, user: dict) -> None:
+        """Once a day, when someone comes back after a while: a personal hello (no AI, no cost)."""
+        state = user.get("state") or {}
+        if user.get("paused") or state.get("step") != "chat" or not self.bot_enabled:
+            return
+        today = now().astimezone(IST).date().isoformat()
+        if state.get("welcome_day") == today:
+            return
+        msgs = self.store.messages(user["id"])
+        if not msgs or now() - msgs[-1]["created_at"] < timedelta(hours=WELCOME_AFTER_HOURS):
+            return
+        with self.store.locks.hold(user["id"]):
+            text = self.conversation.welcome_back(state, now())
+            if not text:
+                return
+            state = dict(state, welcome_day=today)
+            self.store.add_message(user["id"], "guruji", text, flags=["welcome_back"])
+            self.store.update_user(user["id"], state=state)
 
     def user_for(self, token: str | None) -> dict | None:
         return self.store.user_by_token(hash_token(token)) if token else None
@@ -251,7 +291,7 @@ class ChatService:
         elif state.get("step") == "chat":
             if not member_active(user) and user.get("free_used", 0) >= self.free_questions:
                 return []
-            key = "chat"
+            key = "after_reading" if state.get("after_reading") else "chat"
         elif state.get("dob") and not state.get("time") and not state.get("time_unknown"):
             key = "time_period" if state.get("time_guess") else "time"
         else:
@@ -343,6 +383,10 @@ class ChatService:
         if (state.get("step") == "chat" and not CORRECTION.search(text) and not member_active(user)
                 and user.get("free_used", 0) >= self.free_questions):
             new.append(self.store.add_message(uid, "user", text))
+            if is_acknowledgement(text):            # "dhanyavaad 🙏" gets warmth, not a payment card
+                say(_t("ack", deva), flags=["ack"])
+                self.store.update_user(uid, state=state, **updates)
+                return self._result(uid, new)
             if state.get("is_minor") or user.get("is_minor"):
                 say(_t("minor_end", deva), flags=["minor", "no_sale"])
             elif not upi.valid_upi_id(self.upi_id):
@@ -379,7 +423,7 @@ class ChatService:
         user_msg = self.store.add_message(uid, "user", text, status="queued" if turn.queued else "ok")
         new = [user_msg] + self._store_turn(user, turn)
         new += self._renewal_reminder(user, turn.state)
-        self._save_state(user, turn, updates)
+        self._save_state(user, turn, updates, counts=not is_acknowledgement(text))
         return self._result(uid, new)
 
     # ------------------------------------------------------------ payments
@@ -485,7 +529,7 @@ class ChatService:
             self.store.add_alert(uid, "guardrail", ", ".join(turn.flags))
         return out
 
-    def _save_state(self, user: dict, turn: Turn, updates: dict) -> None:
+    def _save_state(self, user: dict, turn: Turn, updates: dict, counts: bool = True) -> None:
         s = turn.state
         fields = dict(updates, state=s, name=s.get("name"), place=s.get("place"),
                       is_minor=bool(s.get("is_minor")), time_unknown=bool(s.get("time_unknown")),
@@ -493,7 +537,7 @@ class ChatService:
                       birth_time=time.fromisoformat(s["time"]) if s.get("time") else None)
         if turn.pause_chat:
             fields.update(paused=True, paused_reason="crisis")
-        if turn.answered and not member_active(user):
+        if turn.answered and counts and not member_active(user):
             fields["free_used"] = user.get("free_used", 0) + 1
         self.store.update_user(user["id"], **fields)
 
