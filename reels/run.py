@@ -152,7 +152,11 @@ def cmd_promo_prompts(args) -> int:
     d = compute_day(day)
     link = link_and_label()[0]
     store = _store()
+    existing = {r["rashi"] for r in store.reels_since(day) if r["day"] == day} if store is not None else set()
     for who, p in promo.PRESENTERS.items():
+        if p.slot in existing and not args.force:       # never overwrite a prompt (or an uploaded video)
+            print(f"--- {p.label}: already made for {day}, keeping it")
+            continue
         script = promo.write_script(d, who, router)
         post_at = datetime.combine(day, time(int(p.post_hour), round(p.post_hour % 1 * 60)), tzinfo=IST)
         row = {"day": day, "rashi": p.slot, "name_hi": p.label, "text": promo.dialogue(script),
@@ -314,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     po.add_argument("--limit", type=int, default=2)
     pr = sub.add_parser("promo-prompts")
     pr.add_argument("--day")
+    pr.add_argument("--force", action="store_true", help="write new prompts even if today's exist")
     c = sub.add_parser("cleanup")
     c.add_argument("--keep-days", type=int, default=7)
     args = p.parse_args(argv)

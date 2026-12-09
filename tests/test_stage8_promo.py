@@ -101,6 +101,9 @@ def test_promo_prompts_command_saves_for_the_panel(monkeypatch):
     assert rows[0]["text"].endswith("कमेंट में लिंक है।") and "attached photo" in rows[0]["prompt"]
     assert "/fb" in rows[0]["caption_fb"] and rows[0]["post_at"].astimezone(run.IST).strftime("%H:%M") == "12:30"
     assert rows[1]["post_at"].astimezone(run.IST).strftime("%H:%M") == "19:30"
+    s.reel_video_put(rows[0]["id"], b"\x00ftyp" * 10)
+    assert run.main(["promo-prompts", "--day", "2026-12-09"]) == 0          # a second run keeps everything
+    assert s.reel(rows[0]["id"])["status"] == "ready" and s.reel_video_get(rows[0]["id"])
 
 
 def test_upload_play_and_post_from_database(monkeypatch):
