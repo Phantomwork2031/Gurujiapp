@@ -23,7 +23,9 @@ from reels.render import ENDINGS
 log = logging.getLogger("reels.voice")
 API = "https://generativelanguage.googleapis.com/v1beta"
 VOICE_NAME = "Charon"       # a calm, clear male voice
-STYLE = "Say warmly, in clear Hindi, at a natural lively pace: "
+# No spoken-style instructions: the voice sometimes reads them out loud ("Say warmly, in clear Hindi…").
+# It gets only the words to say; the voice itself (VOICE_NAME) already sounds calm and warm.
+STYLE = ""
 MAX_SECONDS = 7.5           # the line is ~4 s; longer means the model read extra words
 MIN_SECONDS = 1.5
 
@@ -102,4 +104,4 @@ def _seconds(path: Path) -> float:
 
 def make_voices(key: str, folder: Path) -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
-    return [speak(e["voice"], key, folder / f"voice-{platform}.wav") for platform, e in ENDINGS.items()]
+    return [speak(e["voice"], key, folder / f"voice-v2-{platform}.wav") for platform, e in ENDINGS.items()]

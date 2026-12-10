@@ -22,7 +22,9 @@ RUPLOAD = "https://rupload.facebook.com"
 
 
 class PublishError(Exception):
-    pass
+    def __init__(self, message: str, auth: bool = False):
+        super().__init__(message)
+        self.auth = auth                 # the Facebook connection itself is broken (expired / reset token)
 
 
 class Meta:
@@ -41,7 +43,8 @@ class Meta:
         if r.status_code >= 400 or "error" in data:
             err = data.get("error") or {}
             msg = err.get("error_user_msg") or err.get("message") or r.text[:200]
-            raise PublishError(f"{what}: {msg}".replace(self.token, "***"))
+            auth = err.get("code") in (102, 190) or "access token" in str(err.get("message", "")).lower()
+            raise PublishError(f"{what}: {msg}".replace(self.token, "***"), auth=auth)
         return data
 
     def _post(self, path: str, what: str, **params) -> dict:

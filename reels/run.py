@@ -16,6 +16,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 from datetime import date, datetime, time, timedelta, timezone
@@ -53,7 +54,7 @@ def cmd_voice(args) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     key = os.environ.get("GEMINI_API_KEY")
     for platform, ending in ENDINGS.items():
-        f = folder / f"voice-{platform}.wav"
+        f = folder / f"voice-v2-{platform}.wav"
         if f.exists():
             try:
                 if MIN_SECONDS <= _seconds(f) <= MAX_SECONDS:
@@ -101,7 +102,7 @@ def cmd_make(args) -> int:
         files = {}
         for platform in PLATFORMS:
             name = file_name(r.index, r.slug, platform)
-            voice = voice_dir / f"voice-{platform}.wav"
+            voice = voice_dir / f"voice-v2-{platform}.wav"
             render_reel(d, r, platform, out / name, out / "_work", label, voice if voice.exists() else None,
                         reading)
             files[platform] = name
@@ -225,6 +226,11 @@ def post_due(store, meta, download, at: datetime | None = None, limit: int = 2, 
         return done + ["auto-posting is OFF in the admin settings"]
     if meta is None:
         return done + ["Meta keys are not set"]
+    # Reels that failed today only because the Facebook connection was broken get another chance.
+    for r in store.reels_since(day):
+        if r["day"] == day and r["status"] == "failed" and re.search(r"access token|session|connection expired",
+                                                                    r.get("error") or "", re.IGNORECASE):
+            store.reel_update(r["id"], status="partial" if (r.get("fb_id") or r.get("ig_id")) else "ready")
     promos_on = force or store.get_settings().get("promo_enabled", False)
     posted = 0
     while posted < limit:
@@ -236,18 +242,28 @@ def post_due(store, meta, download, at: datetime | None = None, limit: int = 2, 
             done.append(f"{reel['name_hi']}: skipped (promo auto-posting is off)")
             continue
         posted += 1
-        errors, fields = [], {}
+        errors, fields, auth_broken = [], {}, False
         if not reel.get("fb_id"):
             try:
                 fields["fb_id"] = meta.post_facebook(download(reel["video_fb"]), reel["caption_fb"],
                                                      comment=f"🙏 गुरुजी से बात करें 👉 {link_and_label()[0]}/fb")
             except PublishError as exc:
                 errors.append(str(exc))
-        if meta.ig_user_id and not reel.get("ig_id"):
+                auth_broken = auth_broken or exc.auth
+        if meta.ig_user_id and not reel.get("ig_id") and not auth_broken:
             try:
                 fields["ig_id"] = meta.post_instagram(download(reel["video_ig"]), reel["caption_ig"])
             except PublishError as exc:
                 errors.append(str(exc))
+                auth_broken = auth_broken or exc.auth
+        if auth_broken:
+            # The Facebook connection is broken — not this reel's fault. Keep it waiting (it will be posted
+            # once the key is fixed), tell the owner once, and stop for this hour.
+            store.reel_update(reel["id"], error="Facebook connection expired — see ⚠️ Alerts", **fields)
+            if not any(a["kind"] == "meta_token" for a in store.alerts()):
+                store.add_alert(None, "meta_token", "; ".join(errors)[:300])
+            done.append(f"{reel['name_hi']}: waiting — Facebook connection expired")
+            break
         fb_ok = bool(fields.get("fb_id") or reel.get("fb_id"))
         ig_posted = bool(fields.get("ig_id") or reel.get("ig_id"))
         if fb_ok and (ig_posted or not meta.ig_user_id):

@@ -75,7 +75,7 @@ def build_home(svc) -> str:
     claimed = store.payments(statuses=("claimed",))
     alerts = store.alerts()
     crisis = [a for a in alerts if a["kind"] == "crisis"]
-    other_alerts = [a for a in alerts if a["kind"] not in ("crisis", "payment")]
+    other_alerts = [a for a in alerts if a["kind"] not in ("crisis", "payment", "meta_token")]
     queued = len(store.users_with_queued())
     stale = [p for p in claimed if p.get("claimed_at") and now() - p["claimed_at"] > timedelta(hours=2)]
 
@@ -86,6 +86,9 @@ def build_home(svc) -> str:
 
     # ---- needs attention
     todo = []
+    if any(a["kind"] == "meta_token" for a in alerts):
+        todo.append('<a class="todo red" href="/admin/alerts">🔑 Facebook connection expired — reels are not posting'
+                    '<b>→</b></a>')
     if crisis:
         todo.append(f'<a class="todo red" href="/admin/alerts">🆘 Someone needs help — check now<b>{len(crisis)}</b></a>')
     if claimed:

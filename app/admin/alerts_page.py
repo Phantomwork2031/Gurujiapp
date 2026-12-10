@@ -27,6 +27,10 @@ KINDS = {
                "Open the chat and talk to them. To refund, send the money from your UPI app, then remove the membership."),
     "guardrail": ("🛡️", "Safety check", "b-amber", "Guruji handled something sensitive — please read it once."),
     "payment": ("💰", "Payment", "b-green", "Check it on the Payments tab."),
+    "meta_token": ("🔑", "Facebook connection expired", "b-red",
+                   "Reels can't be posted until it's reconnected (this happens when the Facebook password changes). "
+                   "⚙️ Settings → Connect Facebook & Instagram → get a new page key → replace META_PAGE_ACCESS_TOKEN "
+                   "in GitHub secrets. Waiting reels are then posted automatically. Tap ✓ Done after."),
 }
 
 EXTRA = """<style>

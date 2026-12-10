@@ -318,17 +318,17 @@ def test_voice_command_remakes_only_bad_clips(tmp_path, monkeypatch, capsys):
     import subprocess
 
     from reels import run, voice
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:d=4", str(tmp_path / "voice-instagram.wav")],
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:d=4", str(tmp_path / "voice-v2-instagram.wav")],
                    check=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:d=18", str(tmp_path / "voice-facebook.wav")],
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:d=18", str(tmp_path / "voice-v2-facebook.wav")],
                    check=True)
     made = []
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.setattr(voice, "speak", lambda text, key, out: made.append((text, out.name)) or out)
     assert run.main(["voice", "--out", str(tmp_path)]) == 0
     from reels.render import ENDINGS
-    assert made == [(ENDINGS["facebook"]["voice"], "voice-facebook.wav")]
-    assert capsys.readouterr().out.strip().endswith("voice-facebook.wav")
+    assert made == [(ENDINGS["facebook"]["voice"], "voice-v2-facebook.wav")]
+    assert capsys.readouterr().out.strip().endswith("voice-v2-facebook.wav")
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
@@ -522,3 +522,34 @@ def test_forced_test_post_ignores_switch():
     s = _memory_with_reels()
     log = post_due(s, FakeMeta(), lambda u: b"v", datetime(2026, 12, 9, 19, 0, tzinfo=IST), limit=1, force=True)
     assert log == ["मेष: posted"] and s.reels_since(DAY)[1]["status"] == "ready"
+
+
+
+class ExpiredMeta(FakeMeta):
+    def post_facebook(self, video, caption, comment=None):
+        raise PublishError("Facebook start: Error validating access token: The session has been invalidated", auth=True)
+
+
+def test_expired_facebook_key_keeps_reels_waiting_and_alerts_once():
+    s = _memory_with_reels()
+    s.set_setting("posting_enabled", True)
+    at = datetime(2026, 12, 9, 9, 5, tzinfo=IST)
+    log = post_due(s, ExpiredMeta(), lambda u: b"v", at)
+    assert log == ["मेष: waiting — Facebook connection expired"]
+    post_due(s, ExpiredMeta(), lambda u: b"v", at + timedelta(hours=1))
+    assert [a["kind"] for a in s.alerts()] == ["meta_token"]                 # told once, not every hour
+    assert all(r["status"] == "ready" for r in s.reels_since(DAY))            # nothing given up
+    # an old-style failure from before this fix is retried once the key works again
+    s.reel_update(s.reels_since(DAY)[1]["id"], status="failed", error="Facebook start: Error validating access token")
+    log = post_due(s, FakeMeta(), lambda u: b"v", at + timedelta(hours=2))
+    assert log == ["मेष: posted", "वृषभ: posted"]
+
+
+def test_auth_errors_are_recognised():
+    def handler(request):
+        return httpx.Response(400, json={"error": {"message": "Error validating access token: session invalidated",
+                                                   "code": 190}})
+    meta = Meta("p", "T0KEN123", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    with pytest.raises(PublishError) as e:
+        meta.post_facebook(b"v", "c")
+    assert e.value.auth
