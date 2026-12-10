@@ -8,7 +8,10 @@ Every morning this writes, for the host (a woman in a saree) and for Guruji:
      framing, voice, and the exact Hindi dialogue ending with "कमेंट में लिंक है।"
 
 The owner copies the prompt (🎬 Reels tab), makes the 8-second video in the
-Gemini app with the presenter's photo attached, and uploads it in the panel.
+Gemini app (text only — no photo attached: Google doesn't make videos from
+photos of realistic-looking people, so the character is described in words,
+the same way every day), and uploads it in the panel.
+The dialogue is Hinglish (Hindi in English letters) — Veo speaks it most naturally.
 reels-post then posts it at 12:30 PM (host) and 7:30 PM (Guruji) — only when
 "Auto-post promo reels" is ON in ⚙️ Settings.
 (Veo in the Gemini app has no free official API, so this one step stays manual.)
@@ -23,10 +26,9 @@ from dataclasses import dataclass
 from datetime import date
 
 from reels.rashifal import Day
-from reels.rashifal import problems as base_problems
 
 log = logging.getLogger("reels.promo")
-ENDING_TEXT = "कमेंट में लिंक है।"
+ENDING_TEXT = "Comment mein link hai."
 
 
 @dataclass(frozen=True)
@@ -47,88 +49,98 @@ PRESENTERS = {
         persona="a warm, graceful young Indian woman who introduces Guruji. She speaks like a close friend "
                 "sharing something intriguing — curious, confident, a little mysterious. Never flirty, never about "
                 "her own looks or romance with the viewer.",
-        look="the woman in the attached photo. Keep her face, long wavy black hair, bindi, gold jewellery and "
-             "purple saree exactly the same as in the photo",
-        scene="a warm, softly lit room with a framed golden zodiac chart and a glowing brass diya behind her. "
-              "Elegant medium close-up from the shoulders up, graceful and tasteful. She looks straight into the "
-              "camera with a warm, knowing smile, small natural head movements and one gentle hand gesture",
-        voice="a soft, warm, confident young Indian woman's voice"),
+        look="a graceful Indian woman in her late twenties with long, wavy black hair, warm brown eyes, a small "
+             "red bindi, gold jhumka earrings and a gold choker necklace, wearing an elegant plum-purple saree "
+             "with gold embroidery",
+        scene="a warm, softly lit room with a framed golden zodiac chart and a glowing brass diya in the "
+              "background. Medium close-up from the shoulders up. She looks into the camera with a warm, friendly "
+              "smile, small natural head movements and one gentle hand gesture",
+        voice="a soft, warm, confident female voice with a natural Indian accent"),
     "guruji": Presenter(
         key="guruji", label="प्रोमो · गुरुजी", slot=13, post_hour=19.5,
         persona="Guruji himself — a kind, wise elderly Vedic astrologer, calm and fatherly, speaking directly "
                 "to the viewer.",
-        look="the elderly man in the attached photo. Keep his face, white hair and beard, round gold glasses, red "
-             "tilak, saffron kurta, rudraksha mala and cream shawl exactly the same as in the photo",
+        look="a kind Indian man in his late sixties with neatly combed white hair, a short white beard, round "
+             "gold-rimmed glasses and a small red tilak, wearing a saffron kurta, a rudraksha mala and a cream "
+             "shawl",
         scene="his study with old books, brass pots and marigold garlands in warm morning light. Medium shot, "
               "seated at his wooden table with a kundli chart and a small diya. He looks into the camera with a "
               "kind smile and natural, slow movements",
-        voice="a calm, deep, warm elderly Indian man's voice, speaking slowly"),
+        voice="a calm, deep, warm older male voice with a natural Indian accent, speaking slowly"),
 }
 
 # Hook formats that stop the scroll. Each day each presenter gets a different one.
 FORMATS = [
     ("secret", "What their Moon sign says they hide from others",
-     "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते…"),
+     "Aapki Chandra rashi batati hai ki aap dil ki kaunsi baat kisi se nahi kehte…"),
     ("question", "A relatable emotional question the viewer instantly says yes to",
-     "क्या आप भी सबका ख़याल रखते हैं… पर आपका ख़याल कोई नहीं रखता?"),
+     "Kya aap bhi sabka khayal rakhte ho… par aapka khayal koi nahi rakhta?"),
     ("three_rashis", "Name 3 rashis for which today's/this week's Moon is supportive (use the facts given)",
-     "इस हफ़्ते इन तीन राशियों के लिए चंद्रमा साथ दे रहा है…"),
+     "Is hafte in teen rashiyon ke liye Chandrama saath de raha hai…"),
     ("myth", "Bust a common astrology fear with a calm, positive truth",
-     "लोग कहते हैं साढ़ेसाती हमेशा बुरी होती है… पर सच कुछ और है।"),
+     "Log kehte hain Sade Sati hamesha mushkil hoti hai… par sach kuch aur hai."),
     ("rashi_spotlight", "Spotlight the 'rashi of the day' — its biggest strength",
-     "अगर आपकी राशि कर्क है, तो यह आपके लिए है…"),
+     "Agar aapki rashi Kark hai, toh yeh aapke liye hai…"),
     ("nakshatra", "Spotlight today's nakshatra and the nature of people born in it",
-     "आज ज्येष्ठा नक्षत्र है — इस नक्षत्र में जन्मे लोग अपना दर्द छुपा लेते हैं…"),
+     "Aaj Jyeshtha nakshatra hai — is nakshatra ke log apni baat dil mein rakhte hain…"),
     ("free_reading", "Invite them to get their first kundli reading free (the first reading IS free)",
-     "सिर्फ़ अपनी जन्म तारीख़ बताइए — गुरुजी आपका स्वभाव बता देंगे, बिल्कुल मुफ़्त।"),
+     "Bas apni janam tareekh bataiye — Guruji aapka swabhav bata denge, bilkul free."),
     ("day", "Today's weekday and its deity/planet, with one free simple remedy",
-     "आज बुधवार है — गणेश जी का दिन। एक छोटा-सा काम आपका दिन बदल सकता है…"),
+     "Aaj Budhwar hai — Ganesh ji ka din. Ek chhota sa kaam aapka din badal sakta hai…"),
     ("mulank", "Numerology mulank (sum of birth date digits) — the nature of one mulank",
-     "अगर आपका जन्म 1, 10, 19 या 28 तारीख़ को हुआ है…"),
+     "Agar aapka janam 1, 10, 19 ya 28 tareekh ko hua hai…"),
     ("people_ask", "A question many people ask astrologers (shaadi, naukri) and how a kundli looks at it — "
                    "general, no promises, no individual stories",
-     "बहुत लोग पूछते हैं — मेरी शादी में देरी क्यों हो रही है? कुंडली में यह बात देखी जाती है…"),
+     "Bahut log poochte hain — shaadi mein der kyun? Kundli mein yeh baat dekhi jaati hai…"),
     ("tithi", "Today's tithi and what it is traditionally good for",
-     "आज अमावस्या है — इस दिन किया गया एक छोटा-सा काम मन को हल्का करता है…"),
+     "Aaj Amavasya hai — is din ek chhota sa kaam mann ko halka karta hai…"),
     ("pov", "'If you are like this, your Moon is probably…' — trait first, sign reveal second",
-     "अगर आप अकेले में बहुत सोचते हैं, पर किसी को बताते नहीं… तो आपकी राशि शायद यह है…"),
+     "Agar aap akele mein bahut sochte ho, par kisi ko batate nahi… toh aapki rashi shayad yeh hai…"),
 ]
 
 # Ready-made safe scripts, used when the AI is busy — the reel still goes out.
 FALLBACK = {
     "host": [
-        ("आपकी राशि बताती है आप क्या छुपाते हैं",
-         "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात छुपाते हैं…"),
-        ("सबका ख़याल… पर आपका?",
-         "क्या आप भी सबका ख़याल रखते हैं, पर अपनी बात मन में रख लेते हैं?"),
+        ("Aap kya chhupate ho?",
+         "Aapki Chandra rashi batati hai ki aap dil ki kaunsi baat kisi se nahi kehte…"),
+        ("Sabka khayal… par aapka?",
+         "Kya aap bhi sabka khayal rakhte ho, par apni baat mann mein rakh lete ho?"),
     ],
     "guruji": [
-        ("आपकी कुंडली क्या कहती है?",
-         "बेटा, आपकी कुंडली में आपकी सबसे बड़ी ताक़त छुपी है… आइए, साथ में देखें।"),
-        ("डरिए मत, समझिए",
-         "ग्रहों से डरिए मत, उन्हें समझिए… हर समय कुछ अच्छा सिखाता है।"),
+        ("Aapki kundli kya kehti hai?",
+         "Beta, aapki kundli mein aapki sabse badi taakat chhupi hai… aaiye, saath mein dekhein."),
+        ("Daro mat, samjho",
+         "Grahon se dariye mat, unhe samjhiye… har samay kuch achha sikhata hai."),
     ],
 }
 
+# Fear, health, legal, money promises, fake stories, pressure, flirting — in Hinglish and Hindi.
 PROMO_BANNED = re.compile(
-    r"100\s*%|सौ\s*प्रतिशत|गारंटी|guarantee|पक्का\s*(होगा|मिलेगा)|ज़रूर\s*होगा|चमत्कार|मेरी\s*(दोस्त|सहेली|मौसी|बहन)|"
-    r"एक\s*(आंटी|अंकल|लड़की|लड़के|महिला|आदमी)\s*ने|ग्राहक|रिव्यू|सेक्सी|हॉट|ख़ूबसूरत\s*लड़की|मुझसे\s*बात|डेट|"
-    r"सीमित\s*समय|जल्दी\s*करें|आख़िरी\s*मौका|अभी\s*नहीं\s*तो\s*कभी\s*नहीं",
+    r"100\s*%|guarant|pakka\s*(hoga|milega)|zaroor\s*hoga|chamatkar|miracle|"
+    r"\b(maut|mrityu|death|accident|durghatna|haadsa|bimar|beemar|bimari|rog\b|hospital|doctor|dawai|"
+    r"court|case|mukadma|divorce|talaq|garbh|pregnan|sankat|dosh|shraap|shrap|curse|bura\s*samay|kharab\s*samay|"
+    r"barbad|nuksan|nuksaan|loss|lottery|jackpot|investment|nivesh|share\s*market)|"
+    r"meri\s*(dost|saheli|mausi|behen)|ek\s*(aunty|uncle|ladki|ladke|mahila|aadmi)\s*ne|customer|review|"
+    r"sexy|\bhot\b|beautiful\s*girl|mujhse\s*baat|\bdate\b|limited\s*time|jaldi\s*karo|last\s*chance|"
+    r"aakhri\s*mauka|abhi\s*nahi\s*to|"
+    r"सौ\s*प्रतिशत|गारंटी|चमत्कार|दुर्घटना|मौत|मृत्यु|बीमार|संकट|दोष|सेक्सी|हॉट",
     re.IGNORECASE)
 
 
 def problems(hook: str, spoken: str) -> list[str]:
-    out = [p for p in base_problems(spoken) if p != "length"]
+    out = []
     words = len(spoken.split())
-    if words < 7 or words > 17:
+    if words < 7 or words > 18:
         out.append("length")
     if not hook or len(hook.split()) > 9:
         out.append("hook_length")
     if PROMO_BANNED.search(hook + " " + spoken):
         out.append("banned_claim")
-    letters = [c for c in hook if c.isalpha()]
-    if any(not ("\u0900" <= c <= "\u097f") for c in letters):
-        out.append("hook_not_hindi")
+    letters = [c for c in hook + spoken if c.isalpha()]
+    if not letters or sum(c.isascii() for c in letters) / len(letters) < 0.95:
+        out.append("not_hinglish")             # Hindi written in English letters
+    if re.search(r"https?://|www\.|#|\bAI\b", spoken):
+        out.append("junk")
     return out
 
 
@@ -145,17 +157,19 @@ astrology chat service in India. The goal: STOP THE SCROLL in the first 2 second
 them want to talk to Guruji.
 
 Rules:
-- Spoken script: simple everyday Hindi in Devanagari, 9–15 words — it must fit in an 8-second video
-  together with the closing line. One or two short sentences.
+- Spoken script: HINGLISH — everyday Hindi written in English letters, the way people type on WhatsApp
+  (e.g. "Kya aap bhi sabka khayal rakhte ho?"). 9–15 words — it must fit in an 8-second video together
+  with the closing line. One or two short sentences. Simple, friendly, professional words.
 - The FIRST sentence is the hook — curiosity, a relatable feeling, or a surprising truth. No greetings like
-  "नमस्ते दोस्तों".
-- Do NOT say where the link is — "कमेंट में लिंक है" is added after your script.
+  "Namaste doston".
+- Do NOT say where the link is — "Comment mein link hai." is added after your script.
 - Use only the astrology facts given. Positive and hopeful. NEVER: fear (bad times coming, dosh, curse), death,
   illness, accidents, court cases, pregnancy, money guarantees, "100%", "guaranteed", miracles, fake reviews or
   stories about real customers, urgency ("last chance", "limited time"), anything flirty or about looks.
 - Never mention AI. No hashtags, links or emojis in the spoken script.
-- "hook": the on-screen headline, 3–7 Hindi words, the most intriguing part.
-- "caption": 1–2 short Hindi lines for the post caption (no link, no hashtags).
+- "hook": a 3–7 word Hinglish headline, the most intriguing part.
+- "caption": 1–2 short Hinglish lines for the post caption (no link, no hashtags).
+The astrology facts are given in Hindi — write your answer in Hinglish anyway.
 Return ONLY JSON: {"hook": "...", "spoken": "...", "caption": "..."}"""
 
 
@@ -194,8 +208,8 @@ def write_script(d: Day, who: str, router=None, attempts: int = 2) -> dict:
 
 def caption(script: dict, d: Day, link: str, platform: str) -> str:
     lines = [script["caption"], ""]
-    lines.append(f"🙏 गुरुजी से अपनी कुंडली पर बात करें 👉 {link}" if platform == "facebook"
-                 else "🙏 गुरुजी से अपनी कुंडली पर बात करें — लिंक प्रोफ़ाइल में ☝️")
+    lines.append(f"🙏 Guruji se apni kundli par baat karein 👉 {link}" if platform == "facebook"
+                 else "🙏 Guruji se apni kundli par baat karein — link profile mein hai ☝️")
     lines += ["", "#ज्योतिष #कुंडली #राशिफल #astrology #jyotish #kundli #horoscope #guruji"]
     return "\n".join(lines)
 
@@ -205,12 +219,12 @@ def dialogue(script: dict) -> str:
 
 
 def veo_prompt(script: dict) -> str:
-    """Ready to paste into the Gemini app (Video / Veo), with the presenter's photo attached."""
+    """Ready to paste into the Gemini app (Video). Text only — do NOT attach a photo."""
     p = PRESENTERS[script["who"]]
-    return (f"Create a photorealistic vertical 9:16 video, 8 seconds long, using {p.look}.\n"
-            f"Scene: {p.scene}.\n"
-            f"Speech: in clear, natural Hindi, in {p.voice}, with perfect lip sync, say exactly:\n"
+    who = "She" if script["who"] == "host" else "He"
+    return (f"A vertical 9:16 video, 8 seconds, cinematic and natural-looking. {p.look[0].upper()}{p.look[1:]}.\n"
+            f"Setting: {p.scene}.\n"
+            f"{who} speaks to the camera in Hinglish, in {p.voice}:\n"
             f"\"{dialogue(script)}\"\n"
-            "On the last line, gently point downwards.\n"
-            "No subtitles, no on-screen text, no logos, no background music. Natural lighting, real skin texture, "
-            "cinematic but realistic.")
+            f"On the last sentence, {who.lower()} gently points downwards.\n"
+            "No subtitles, no on-screen text, no logos, no background music. Soft natural light.")

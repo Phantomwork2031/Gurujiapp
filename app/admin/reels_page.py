@@ -204,13 +204,12 @@ def _promo_card(r: dict) -> str:
     label, cls = STATUS.get(r["status"], (r["status"], "b-grey"))
     prompt = escape(json.dumps(r.get("prompt") or ""), quote=True)
     when = f"Posted {_time(r['posted_at'])}" if r.get("posted_at") else f"Posts at {_time(r['post_at'])}"
-    who = "her" if r["rashi"] == 12 else "Guruji's"
     has_video = bool(r.get("video_fb"))
     play = (f'<button onclick="play({rid})">▶️ Watch</button>' if has_video else "")
     return f"""<div class="promo"><div class="t">{escape(r["name_hi"])} <span class="badge {cls}">{label}</span></div>
  <div class="when">{when}</div>
  <div class="say">🗣️ {escape(r["text"])}</div>
- {"" if has_video else f'<ol class="steps"><li>Tap <b>Copy Veo prompt</b></li><li>Gemini app → <b>Video</b> → attach {who} photo → paste → send</li><li>Download the video, then tap <b>Upload video</b></li></ol>'}
+ {"" if has_video else '<ol class="steps"><li>Tap <b>Copy Veo prompt</b></li><li>Gemini app → <b>Video</b> → paste → send (no photo needed)</li><li>Download the video, then tap <b>Upload video</b></li></ol>'}
  {f'<div class="err" style="margin-top:6px;font-size:12.5px;color:#b71c1c">{escape(r["error"])}</div>' if r.get("error") else ""}
  <div class="pbtns">
   <button data-prompt="{prompt}" onclick="copyPrompt(this)">📋 Copy Veo prompt</button>

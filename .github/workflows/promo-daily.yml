@@ -12,6 +12,10 @@ on:
       day:
         description: "Date (YYYY-MM-DD). Empty = today (India time)."
         required: false
+      force:
+        description: "Write new prompts even if today's exist (replaces any uploaded video)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +42,9 @@ jobs:
       - name: Write today's promo scripts + Veo prompts
         env:
           DAY_IN: ${{ github.event.inputs.day }}
+          FORCE_IN: ${{ github.event.inputs.force }}
         run: |
           DAY="$DAY_IN"; if [ -z "$DAY" ]; then DAY=$(TZ=Asia/Kolkata date +%F); fi
           if ! [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Bad date"; exit 1; fi
-          python -m reels.run promo-prompts --day "$DAY"
+          if [ "$FORCE_IN" = "true" ]; then python -m reels.run promo-prompts --day "$DAY" --force
+          else python -m reels.run promo-prompts --day "$DAY"; fi

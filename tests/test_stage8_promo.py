@@ -14,9 +14,9 @@ from reels.rashifal import compute_day
 from tests.test_stage3_store import store  # noqa: F401  (memory + Postgres fixture)
 
 DAY = date(2026, 12, 9)
-GOOD = {"hook": "आप क्या छुपाते हैं?",
-        "spoken": "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते…",
-        "caption": "आपकी राशि आपका राज़ जानती है ✨"}
+GOOD = {"hook": "Aap kya chhupate ho?",
+        "spoken": "Aapki Chandra rashi batati hai ki aap dil ki kaunsi baat kisi se nahi kehte…",
+        "caption": "Aapki rashi aapka raaz jaanti hai ✨"}
 
 
 class Router:
@@ -36,13 +36,13 @@ def test_good_script_is_used():
 
 
 @pytest.mark.parametrize("bad", [
-    {**GOOD, "spoken": "आपकी राशि का सच… 100% सच, गारंटी के साथ।"},
-    {**GOOD, "spoken": "मेरी दोस्त ने गुरुजी से पूछा और उसकी शादी तुरंत हो गई…"},
-    {**GOOD, "spoken": "आपकी कुंडली में बड़ा संकट है, दुर्घटना का योग बन रहा है…"},
-    {**GOOD, "spoken": "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते, सबका ख़याल रखते हैं, पर "
-                       "अपनी बात मन में रख लेते हैं।"},
-    {**GOOD, "hook": "Your secret revealed"},
-    {**GOOD, "hook": "यह बहुत लंबा हुक है जो स्क्रीन पर कभी भी पूरा नहीं आएगा दोस्तों"},
+    {**GOOD, "spoken": "Aapki rashi ka sach… 100% sach, guarantee ke saath bataenge."},
+    {**GOOD, "spoken": "Meri dost ne Guruji se poocha aur uski shaadi turant ho gayi…"},
+    {**GOOD, "spoken": "Aapki kundli mein bada sankat hai, accident ka yog ban raha hai…"},
+    {**GOOD, "spoken": "Aapki Chandra rashi batati hai ki aap dil ki kaunsi baat kisi se nahi kehte, sabka khayal "
+                       "rakhte ho, par apni baat mann mein rakh lete ho hamesha."},
+    {**GOOD, "spoken": "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते…"},
+    {**GOOD, "hook": "Yeh bahut lamba hook hai jo screen par kabhi bhi poora nahi aayega doston"},
 ])
 def test_unsafe_or_bad_scripts_are_replaced(bad):
     router = Router(bad, bad)
@@ -77,15 +77,15 @@ def test_captions():
     d = compute_day(DAY)
     fb = promo.caption(GOOD, d, "https://x.onrender.com/fb", "facebook")
     ig = promo.caption(GOOD, d, "https://x.onrender.com/ig", "instagram")
-    assert "https://x.onrender.com/fb" in fb and "http" not in ig and "प्रोफ़ाइल" in ig
+    assert "https://x.onrender.com/fb" in fb and "http" not in ig and "link profile mein" in ig
 
 
 def test_veo_prompt_keeps_person_and_exact_dialogue():
     p = promo.veo_prompt({**GOOD, "who": "host"})
-    assert "attached photo" in p and "purple saree exactly the same" in p and "9:16" in p and "8 seconds" in p
-    assert f"\"{GOOD['spoken']} कमेंट में लिंक है।\"" in p and "No subtitles" in p
+    assert "photo" not in p and "plum-purple saree" in p and "9:16" in p and "8 seconds" in p and "Hinglish" in p
+    assert f"\"{GOOD['spoken']} Comment mein link hai.\"" in p and "No subtitles" in p
     g = promo.veo_prompt({**GOOD, "who": "guruji"})
-    assert "rudraksha" in g and "elderly man" in g
+    assert "rudraksha" in g and "late sixties" in g and "photo" not in g
 
 
 def test_promo_prompts_command_saves_for_the_panel(monkeypatch):
@@ -98,7 +98,7 @@ def test_promo_prompts_command_saves_for_the_panel(monkeypatch):
     assert run.main(["promo-prompts", "--day", "2026-12-09"]) == 0
     rows = s.reels_since(DAY)
     assert [(r["rashi"], r["status"]) for r in rows] == [(12, "needs_video"), (13, "needs_video")]
-    assert rows[0]["text"].endswith("कमेंट में लिंक है।") and "attached photo" in rows[0]["prompt"]
+    assert rows[0]["text"].endswith("Comment mein link hai.") and "plum-purple saree" in rows[0]["prompt"]
     assert "/fb" in rows[0]["caption_fb"] and rows[0]["post_at"].astimezone(run.IST).strftime("%H:%M") == "12:30"
     assert rows[1]["post_at"].astimezone(run.IST).strftime("%H:%M") == "19:30"
     s.reel_video_put(rows[0]["id"], b"\x00ftyp" * 10)
