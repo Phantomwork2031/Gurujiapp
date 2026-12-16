@@ -144,10 +144,10 @@ def problems(lines: dict) -> list[str]:
         return ["missing"]
     if len(lines["hook"].split()) > 14:
         out.append("hook_too_long")
-    if len(lines["dream"].split()) > 22 or len(lines["now"].split()) > 14:
+    if len(lines["dream"].split()) > 18 or len(lines["now"].split()) > 12:
         out.append("too_long")
     words = len(text.split())
-    if words < 14 or words > 46:
+    if words < 14 or words > 40:
         out.append("length")
     if PROMO_BANNED.search(text):
         out.append("banned_claim")
@@ -175,9 +175,9 @@ in 2 seconds, make the viewer feel understood, make them dream a little, and wan
 
 Write three spoken lines, in simple everyday Hindi in Devanagari script (no English words, no Roman letters):
 - "hook": max 12 words. A relatable feeling, a direct question, or a surprising truth. No greetings.
-- "dream": max 20 words. What they truly hope for (peace of mind, the right job, the right partner, clarity
+- "dream": max 15 words. What they truly hope for (peace of mind, the right job, the right partner, clarity
   about themselves) and how the kundli helps them understand it. Warm and hopeful.
-- "now": max 12 words. Honest urgency tied to TODAY (today's weekday, Moon or nakshatra from the facts, or the
+- "now": max 10 words. Honest urgency tied to TODAY (today's weekday, Moon or nakshatra from the facts, or the
   year ending) — e.g. "आज चंद्रमा कर्क राशि में है, मन की बात समझने का अच्छा दिन।"
 An offer line and the "link in the comments" line are added by us after your lines — don't write them.
 
