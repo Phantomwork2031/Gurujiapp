@@ -324,11 +324,14 @@ def test_voice_command_remakes_only_bad_clips(tmp_path, monkeypatch, capsys):
                    check=True)
     made = []
     monkeypatch.setenv("GEMINI_API_KEY", "k")
-    monkeypatch.setattr(voice, "speak", lambda text, key, out: made.append((text, out.name)) or out)
+    monkeypatch.setattr(voice, "speak", lambda text, key, out, voice="Charon": made.append((text, out.name, voice)) or out)
     assert run.main(["voice", "--out", str(tmp_path)]) == 0
+    from reels.promo import ENDINGS as PROMO
     from reels.render import ENDINGS
-    assert made == [(ENDINGS["facebook"]["voice"], "voice-v2-facebook.wav")]
-    assert capsys.readouterr().out.strip().endswith("voice-v2-facebook.wav")
+    assert made == [(ENDINGS["facebook"]["voice"], "voice-v2-facebook.wav", "Charon"),          # too long: remade
+                    (PROMO["facebook"], "voice-host-v1-facebook.wav", "Kore"),                  # missing: made
+                    (PROMO["instagram"], "voice-host-v1-instagram.wav", "Kore")]
+    assert capsys.readouterr().out.strip().splitlines()[0].endswith("voice-v2-facebook.wav")
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")

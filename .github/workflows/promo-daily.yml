@@ -1,50 +1,95 @@
-# Every morning ~5:20 AM India time: write today's 2 promo scripts (host + Guruji)
-# and their ready-to-paste Veo prompts. They appear in the admin panel → 🎬 Reels,
-# where the owner copies each prompt into the Gemini app, makes the video, and
-# uploads it. reels-post then posts them at 12:30 PM and 7:30 PM.
+# Every morning ~4:10 AM India time (before the rashifal job, so the promos get the
+# free voice allowance first): make today's 2 promo reels — a Hindi ad script
+# (hook → dream → offer → today), a voice, stock footage from Pexels, captions and
+# the "link in comments / profile" ending. Stored in the day's GitHub release and
+# shown in the admin panel → 🎬 Reels. reels-post posts them at 12:30 PM and
+# 7:30 PM when "Auto-post promo reels" is ON in ⚙️ Settings.
 name: promo-daily
 
 on:
   schedule:
-    - cron: "50 23 * * *"        # 23:50 UTC = 05:20 IST
+    - cron: "40 22 * * *"        # 22:40 UTC = 04:10 IST
   workflow_dispatch:
     inputs:
       day:
         description: "Date (YYYY-MM-DD). Empty = today (India time)."
         required: false
+      only:
+        description: "Only one: host or guruji. Empty = both."
+        required: false
       force:
-        description: "Write new prompts even if today's exist (replaces any uploaded video)"
+        description: "Make new promos even if today's exist (replaces any video you uploaded)"
         type: boolean
         default: false
 
 permissions:
-  contents: read
+  contents: write                # put the videos in the day's release
+
+concurrency:
+  group: promo-daily
+  cancel-in-progress: false
 
 jobs:
-  prompts:
+  make:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       APP_BASE_URL: ${{ vars.APP_BASE_URL || 'https://ai-guruji-us.onrender.com' }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -q -r requirements.txt -r reels/requirements.txt
-      - name: Write today's promo scripts + Veo prompts
+      - name: Install video tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libfribidi0 libharfbuzz0b > /dev/null
+          pip install -q -r requirements.txt -r reels/requirements.txt
+
+      - name: Get the spoken endings (made once, then reused)
+        run: |
+          mkdir -p reels/voice
+          gh release download reels-voice -D reels/voice -p 'voice-*.wav' --clobber 2>/dev/null || true
+          NEW=$(python -m reels.run voice --out reels/voice)
+          if [ -n "$NEW" ]; then
+            if gh release view reels-voice >/dev/null 2>&1; then gh release upload reels-voice $NEW --clobber
+            else gh release create reels-voice $NEW --prerelease --title "Reel voice (spoken ending)" \
+                   --notes "Made by the reels jobs. Delete a file here to make it again."; fi
+          fi
+
+      - name: Write, voice and render today's promos
         env:
           DAY_IN: ${{ github.event.inputs.day }}
+          ONLY_IN: ${{ github.event.inputs.only }}
           FORCE_IN: ${{ github.event.inputs.force }}
         run: |
           DAY="$DAY_IN"; if [ -z "$DAY" ]; then DAY=$(TZ=Asia/Kolkata date +%F); fi
           if ! [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Bad date"; exit 1; fi
-          if [ "$FORCE_IN" = "true" ]; then python -m reels.run promo-prompts --day "$DAY" --force
-          else python -m reels.run promo-prompts --day "$DAY"; fi
+          echo "DAY=$DAY" >> "$GITHUB_ENV"
+          ARGS=(promo --out out --day "$DAY")
+          case "$ONLY_IN" in host|guruji) ARGS+=(--only "$ONLY_IN");; "") ;; *) echo "only must be host or guruji"; exit 1;; esac
+          if [ "$FORCE_IN" = "true" ]; then ARGS+=(--force); fi
+          python -m reels.run "${ARGS[@]}"
+
+      - name: Store videos (the day's GitHub release)
+        run: |
+          ls out/promo-*.mp4 >/dev/null 2>&1 || { echo "Nothing new to store."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; }
+          TAG="reels-$DAY"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease \
+            --title "Rashifal reels $DAY" --notes "Made automatically. Deleted after 7 days." || true
+          gh release upload "$TAG" out/promo-*.mp4 out/promo-*.jpg --clobber
+          echo "BASE_URL=https://github.com/$REPO/releases/download/$TAG" >> "$GITHUB_ENV"
+
+      - name: Save in the database (admin panel + auto-posting)
+        if: env.SKIP != '1'
+        run: python -m reels.run record --manifest out/promo-manifest.json --base-url "$BASE_URL"

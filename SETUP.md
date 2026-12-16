@@ -249,10 +249,15 @@ One reel per hour, 6 AM–5 PM. Uses Meta's official Graph API only.
 
 To change the spoken ending: delete the GitHub release `reels-voice`; the next run makes a new one.
 
-### Promo reels (made in the Gemini app with Veo)
-Every morning (~5:20 AM) `promo-daily` writes 2 promo scripts — the host and Guruji — from the day's
-real astrology facts (12 rotating hook formats, strict safety checks) and turns each into a
-ready-to-paste Veo prompt. In the admin panel → 🎬 Reels: copy the prompt, make the 8-second video
-in the Gemini app with the presenter's photo attached, download it, and upload it there. It posts at
-12:30 PM (host) and 7:30 PM (Guruji) when ⚙️ Settings → "Auto-post promo reels" is ON.
-(Veo in the Gemini app has no free official API, so that one step is done by hand.)
+### Promo reels (automatic: stock footage + voice)
+Every morning (~4:10 AM, before the rashifal job so they get the free voice allowance first)
+`promo-daily` makes 2 promo reels, ~18–25 s each:
+- a Hindi ad script: hook → dream → a true offer (free first reading, no sign-up, any time) →
+  honest "today" urgency, from the day's real astrology facts (12 rotating angles, strict checks:
+  no fear, fake scarcity, fake numbers, fake reviews, guarantees or flirting);
+- a Gemini voice (a woman's voice for the host reel, Guruji's voice for his);
+- free stock footage from Pexels' official API (needs the free `PEXELS_API_KEY` GitHub secret,
+  from https://www.pexels.com/api — without it the reels use the gold mandala background);
+- big hook text, captions, and the same ending card as the rashifal reels.
+They post at 12:30 PM (host) and 7:30 PM (Guruji) when ⚙️ Settings → "Auto-post promo reels" is ON.
+Each caption credits Pexels and the video creators. In 🎬 Reels you can still swap in your own video.

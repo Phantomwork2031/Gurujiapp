@@ -5,6 +5,8 @@ The reel maker's commands (run by GitHub Actions, see .github/workflows/reels-*.
   python -m reels.run make   --out out [--day 2026-12-09] write 12 rashifals + render 24 videos
   python -m reels.run record --manifest out/manifest.json --base-url URL   save them in the database
   python -m reels.run post                               post the next due reel (hourly)
+  python -m reels.run promo  --out out                   write + voice + render today's 2 promo reels
+  python -m reels.run record --manifest out/promo-manifest.json --base-url URL
   python -m reels.run cleanup --keep-days 7              forget old reels
 
 Nothing here runs on the Render chat server, so making videos never slows Guruji down.
@@ -46,15 +48,31 @@ def file_name(rashi_index: int, slug: str, platform: str) -> str:
 
 
 # ------------------------------------------------------------------ commands
+def ending_voices() -> dict[str, tuple[str, str]]:
+    """Spoken endings, made once and reused: file name → (words, Gemini voice)."""
+    from reels.promo import ENDINGS as PROMO_ENDINGS
+    from reels.promo import PRESENTERS
+    from reels.render import ENDINGS
+    from reels.voice import VOICE_NAME
+    out = {f"voice-v2-{platform}.wav": (e["voice"], VOICE_NAME) for platform, e in ENDINGS.items()}
+    out.update({f"voice-host-v1-{platform}.wav": (text, PRESENTERS["host"].voice)
+                for platform, text in PROMO_ENDINGS.items()})
+    return out
+
+
+def ending_file(folder: Path, who: str, platform: str) -> Path:
+    """Guruji's promo uses Guruji's usual ending; the host's uses her own voice."""
+    return folder / (f"voice-host-v1-{platform}.wav" if who == "host" else f"voice-v2-{platform}.wav")
+
+
 def cmd_voice(args) -> int:
     """Make any spoken ending that is missing or the wrong length. Prints the files it (re)made."""
-    from reels.render import ENDINGS
     from reels.voice import MAX_SECONDS, MIN_SECONDS, _seconds, speak
     folder = Path(args.out)
     folder.mkdir(parents=True, exist_ok=True)
     key = os.environ.get("GEMINI_API_KEY")
-    for platform, ending in ENDINGS.items():
-        f = folder / f"voice-v2-{platform}.wav"
+    for name, (words, voice) in ending_voices().items():
+        f = folder / name
         if f.exists():
             try:
                 if MIN_SECONDS <= _seconds(f) <= MAX_SECONDS:
@@ -67,7 +85,7 @@ def cmd_voice(args) -> int:
             log.error("GEMINI_API_KEY is not set — can't make %s", f.name)
             continue
         try:
-            speak(ending["voice"], key, f)
+            speak(words, key, f, voice=voice)
             print(f)
         except RuntimeError as exc:
             log.error("%s", exc)
@@ -138,39 +156,101 @@ def read_aloud(r, key: str, work: Path) -> Path | None:
         return None
 
 
-# ------------------------------------------------------------------ promo reels (made in the Gemini app)
-def cmd_promo_prompts(args) -> int:
-    """Write today's 2 promo scripts + Veo prompts and put them in the admin panel (🎬 Reels)."""
+# ------------------------------------------------------------------ promo reels (stock footage + voice)
+STOCK_MEMORY = 300          # remember this many used Pexels clips, so footage doesn't repeat for weeks
+
+
+def cmd_promo(args) -> int:
+    """Write + voice + render today's 2 promo reels. Writes out/promo-manifest.json for `record`."""
+    import httpx
+
     from app.brain.llm import LLMRouter
     from app.config import get_settings
-    from reels import promo
+    from reels import promo, promo_video, stock
     from reels.rashifal import compute_day
+    from reels.render import check_tools
+    from reels.voice import expected_seconds, speak
 
+    check_tools()
     day = date.fromisoformat(args.day) if args.day else today_ist()
+    out = Path(args.out)
+    work = out / "_promo"
+    work.mkdir(parents=True, exist_ok=True)
     settings = get_settings()
     router = LLMRouter.from_settings(settings) if (settings.gemini_api_key or settings.groq_api_key
                                                    or settings.openrouter_api_key) else None
     d = compute_day(day)
-    link = link_and_label()[0]
+    link, label = link_and_label()
+    voice_dir = Path(args.voice_dir)
+    key = os.environ.get("GEMINI_API_KEY")
+    pexels = os.environ.get("PEXELS_API_KEY", "").strip()
+    if not pexels:
+        log.warning("No PEXELS_API_KEY — promo reels use the mandala background instead of stock footage.")
     store = _store()
-    existing = {r["rashi"] for r in store.reels_since(day) if r["day"] == day} if store is not None else set()
+    existing = {r["rashi"]: r for r in store.reels_since(day) if r["day"] == day} if store is not None else {}
+    used = set((store.get_settings().get("stock_used") or []) if store is not None else [])
+    used_now: list[int] = []
+    http = httpx.Client(timeout=httpx.Timeout(30, read=120), follow_redirects=True)
+    rows = []
     for who, p in promo.PRESENTERS.items():
-        if p.slot in existing and not args.force:       # never overwrite a prompt (or an uploaded video)
+        if args.only and who != args.only:
+            continue
+        old = existing.get(p.slot)
+        if old and old.get("video_fb") and not args.force:   # never replace a made/uploaded video
             print(f"--- {p.label}: already made for {day}, keeping it")
             continue
         script = promo.write_script(d, who, router)
+        text = promo.spoken(script)
+        body = None
+        if key and not args.no_voice:
+            try:
+                body = speak(text, key, work / f"{who}-body.wav", tries=2, limits=expected_seconds(text),
+                             voice=p.voice)
+            except Exception as exc:  # noqa: BLE001 — no voice today: captions + music still work
+                log.warning("No voice for the %s promo: %s", who, str(exc)[:200])
+        clips = []
+        if pexels:
+            try:
+                picked = stock.pick(who, 4, pexels, seed=day.toordinal() * 31 + p.slot, used=used, http=http)
+                for c in picked:
+                    try:
+                        stock.download(c, work / "clips", http)
+                        clips.append(c)
+                    except httpx.HTTPError as exc:
+                        log.warning("Couldn't download Pexels clip %s: %s", c.id, str(exc)[:150])
+            except Exception as exc:  # noqa: BLE001 — Pexels down: the plain background still works
+                log.warning("Stock footage failed for %s: %s", who, str(exc)[:200])
+        used.update(c.id for c in clips)
+        used_now += [c.id for c in clips]
+        from reels.render import duration as seconds_of
+        endings = {pl: ending_file(voice_dir, who, pl) for pl in PLATFORMS}
+        tl = promo_video.timeline(script, seconds_of(body) if body else None,
+                                  max((seconds_of(f) for f in endings.values() if f.exists()), default=None))
+        base = promo_video.base_video([c.path for c in clips], tl["total"], work / who,
+                                      seed=day.toordinal() + p.slot)
+        files = {}
+        for pl in PLATFORMS:
+            name = f"promo-{who}-{pl}.mp4"
+            promo_video.render_promo(script, pl, out / name, work / who, label, base, tl, body,
+                                     endings[pl] if endings[pl].exists() else None)
+            files[pl] = name
+        promo_video.thumbnail(out / files["facebook"], out / f"promo-{who}.jpg")
+        credit = stock.credit(clips)
         post_at = datetime.combine(day, time(int(p.post_hour), round(p.post_hour % 1 * 60)), tzinfo=IST)
-        row = {"day": day, "rashi": p.slot, "name_hi": p.label, "text": promo.dialogue(script),
-               "source": script["source"], "colour": None, "number": None,
-               "caption_fb": promo.caption(script, d, f"{link}/fb", "facebook"),
-               "caption_ig": promo.caption(script, d, f"{link}/ig", "instagram"),
-               "video_fb": None, "video_ig": None, "post_at": post_at, "prompt": promo.veo_prompt(script),
-               "status": "needs_video"}
-        if store is not None:
-            store.reel_save(row)
-        print(f"--- {p.label} ({script['format']}, {script['source']})\n{row['prompt']}\n")
-    if store is None:
-        log.warning("No database settings — the prompts are only in this log.")
+        rows.append({"day": day.isoformat(), "rashi": p.slot, "name_hi": p.label, "text": text,
+                     "source": script["source"] + ("+stock" if clips else ""), "colour": None, "number": None,
+                     "caption_fb": promo.caption(script, f"{link}/fb", "facebook", credit),
+                     "caption_ig": promo.caption(script, f"{link}/ig", "instagram", credit),
+                     "file_fb": files["facebook"], "file_ig": files["instagram"],
+                     "voice": bool(body), "clips": len(clips),
+                     "post_at": post_at.astimezone(timezone.utc).isoformat()})
+        print(f"--- {p.label} ({script['format']}, {script['source']}, {len(clips)} clips, "
+              f"{'voice' if body else 'no voice'}, {tl['total']:.1f}s)\n{text}\n")
+    if store is not None and used_now:
+        old_used = [i for i in (store.get_settings().get("stock_used") or []) if i not in used_now]
+        store.set_setting("stock_used", (old_used + used_now)[-STOCK_MEMORY:])
+    (out / "promo-manifest.json").write_text(json.dumps({"day": day.isoformat(), "reels": rows},
+                                                        ensure_ascii=False, indent=1))
     return 0
 
 
@@ -332,14 +412,18 @@ def main(argv: list[str] | None = None) -> int:
     po = sub.add_parser("post")
     po.add_argument("--force", action="store_true", help="post even if auto-posting is OFF (one-off test)")
     po.add_argument("--limit", type=int, default=2)
-    pr = sub.add_parser("promo-prompts")
+    pr = sub.add_parser("promo")
+    pr.add_argument("--out", default="out")
     pr.add_argument("--day")
-    pr.add_argument("--force", action="store_true", help="write new prompts even if today's exist")
+    pr.add_argument("--voice-dir", default="reels/voice")
+    pr.add_argument("--only", choices=["host", "guruji"])
+    pr.add_argument("--no-voice", action="store_true")
+    pr.add_argument("--force", action="store_true", help="make new promos even if today's exist")
     c = sub.add_parser("cleanup")
     c.add_argument("--keep-days", type=int, default=7)
     args = p.parse_args(argv)
     return {"voice": cmd_voice, "make": cmd_make, "record": cmd_record, "post": cmd_post,
-            "cleanup": cmd_cleanup, "promo-prompts": cmd_promo_prompts}[args.cmd](args)
+            "cleanup": cmd_cleanup, "promo": cmd_promo}[args.cmd](args)
 
 
 if __name__ == "__main__":

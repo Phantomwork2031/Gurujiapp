@@ -112,7 +112,6 @@ async function copyText(text, msg) {
   const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show');
   setTimeout(() => el.classList.remove('show'), 2200);
 }
-function copyPrompt(btn) { copyText(JSON.parse(btn.dataset.prompt), '✅ Prompt copied — paste it in Gemini'); }
 function pickVideo(id) { document.getElementById('file' + id).click(); }
 async function upload(id, input) {
   const f = input.files[0]; if (!f) return;
@@ -175,7 +174,7 @@ def _exists(url: str) -> bool:
     return ok
 
 
-def _card(r: dict) -> str:
+def _card(r: dict, extra: str = "") -> str:
     label, cls = STATUS.get(r["status"], (r["status"], "b-grey"))
     when = f"Posted {_time(r['posted_at'])}" if r.get("posted_at") else f"Posts at {_time(r['post_at'])}"
     where = " · ".join(x for x in ("Facebook ✓" if r.get("fb_id") else "", "Instagram ✓" if r.get("ig_id") else "") if x)
@@ -194,30 +193,27 @@ def _card(r: dict) -> str:
   <div class="acts">
    <a href="/admin/reels/media/{rid}/fb?dl=1">⬇️ Facebook</a><a href="/admin/reels/media/{rid}/ig?dl=1">⬇️ Instagram</a>
    <button data-cap="{cap_fb}" onclick="copyCap(this)">📋 FB caption</button>
-   <button data-cap="{cap_ig}" onclick="copyCap(this)">📋 IG caption</button>
+   <button data-cap="{cap_ig}" onclick="copyCap(this)">📋 IG caption</button>{extra}
   </div>
  </div></div>"""
 
 
 def _promo_card(r: dict) -> str:
+    """Made automatically (stock footage + voice). The owner can still swap in a video of their own."""
     rid = r["id"]
-    label, cls = STATUS.get(r["status"], (r["status"], "b-grey"))
-    prompt = escape(json.dumps(r.get("prompt") or ""), quote=True)
-    when = f"Posted {_time(r['posted_at'])}" if r.get("posted_at") else f"Posts at {_time(r['post_at'])}"
     has_video = bool(r.get("video_fb"))
-    play = (f'<button onclick="play({rid})">▶️ Watch</button>' if has_video else "")
+    own = (r.get("video_fb") or "").startswith("db:")
+    button = (f'<button class="up" id="up{rid}" onclick="pickVideo({rid})">'
+              f'{"🔁 Replace my video" if own else ("🔁 Use my own video" if has_video else "⬆️ Upload video")}</button>'
+              f'<input type="file" id="file{rid}" accept="video/mp4,video/quicktime,video/*" style="display:none" '
+              f'onchange="upload({rid}, this)">')
+    if has_video:
+        return _card(r, button)
+    label, cls = STATUS.get(r["status"], (r["status"], "b-grey"))
     return f"""<div class="promo"><div class="t">{escape(r["name_hi"])} <span class="badge {cls}">{label}</span></div>
- <div class="when">{when}</div>
+ <div class="when">Posts at {_time(r['post_at'])}</div>
  <div class="say">🗣️ {escape(r["text"])}</div>
- {"" if has_video else '<ol class="steps"><li>Tap <b>Copy Veo prompt</b></li><li>Gemini app → <b>Video</b> → paste → send (no photo needed)</li><li>Download the video, then tap <b>Upload video</b></li></ol>'}
- {f'<div class="err" style="margin-top:6px;font-size:12.5px;color:#b71c1c">{escape(r["error"])}</div>' if r.get("error") else ""}
- <div class="pbtns">
-  <button data-prompt="{prompt}" onclick="copyPrompt(this)">📋 Copy Veo prompt</button>
-  <button class="up" id="up{rid}" onclick="pickVideo({rid})">{"🔁 Replace video" if has_video else "⬆️ Upload video"}</button>
-  {play}
-  {f'<a class="dl" href="/admin/reels/media/{rid}/fb?dl=1" style="text-align:center;padding:11px 6px;border-radius:10px;background:#f5f6f6;color:#3b4a54;font-weight:700;text-decoration:none;font-size:14px">⬇️ Download</a>' if has_video else ""}
- </div>
- <input type="file" id="file{rid}" accept="video/mp4,video/quicktime,video/*" style="display:none" onchange="upload({rid}, this)">
+ <div class="pbtns">{button}</div>
 </div>"""
 
 
@@ -245,7 +241,7 @@ def build_reels(svc, day_str: str | None, check_zip=_exists) -> str:
     todays = [r for r in todays if r["rashi"] < 12]
     if promos:
         promo_on = svc.settings().get("promo_enabled", False)
-        parts.append('<div class="sec2">📣 PROMO REELS · MADE IN GEMINI'
+        parts.append('<div class="sec2">📣 PROMO REELS'
                      + ("" if promo_on else " · auto-post OFF") + '</div>')
         parts.append("".join(_promo_card(r) for r in promos))
         if todays:
@@ -277,7 +273,7 @@ MAX_UPLOAD = 80 * 1024 * 1024
 
 @router.put("/{reel_id}/video")
 async def upload_video(reel_id: int, request: Request) -> dict:
-    """The owner uploads the promo video they made in the Gemini app."""
+    """The owner swaps in a promo video of their own (e.g. made in the Gemini app)."""
     store = _svc(request).store
     row = await run_in_threadpool(store.reel, reel_id)
     if not row or row["rashi"] < 12:

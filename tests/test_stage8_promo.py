@@ -1,22 +1,26 @@
 """
-Daily promo reels made in the Gemini app (Veo): safe, varied hook scripts,
-ready-to-paste Veo prompts, upload in the panel, and posting only when allowed.
+Daily promo reels, fully automatic: a safe Hindi ad script (hook → dream → true offer →
+honest "today"), a voice, Pexels stock footage, captions, render, and posting only when allowed.
+The owner can still swap in a video of their own from the panel.
 """
 
 import json
 from datetime import date
+from pathlib import Path
 
+import httpx
 import pytest
 
 from app.brain.llm import LLMResult
-from reels import promo
+from reels import promo, stock
 from reels.rashifal import compute_day
 from tests.test_stage3_store import store  # noqa: F401  (memory + Postgres fixture)
 
 DAY = date(2026, 12, 9)
-GOOD = {"hook": "Aap kya chhupate ho?",
-        "spoken": "Aapki Chandra rashi batati hai ki aap dil ki kaunsi baat kisi se nahi kehte…",
-        "caption": "Aapki rashi aapka raaz jaanti hai ✨"}
+GOOD = {"hook": "आप सबके सामने मुस्कुराते हैं, पर मन की बात किसी से नहीं कहते?",
+        "dream": "आपकी चंद्र राशि बताती है कि आपके मन को सच में किस चीज़ की तलाश है।",
+        "now": "आज अमावस्या है, मन की बात समझने का अच्छा दिन।",
+        "caption": "आपकी राशि आपके मन की बात जानती है ✨"}
 
 
 class Router:
@@ -30,80 +34,178 @@ class Router:
         return LLMResult(json.dumps(self.replies.pop(0), ensure_ascii=False), "gemini", "m")
 
 
-def test_good_script_is_used():
+def test_good_script_is_used_with_a_true_offer():
     s = promo.write_script(compute_day(DAY), "host", Router(GOOD))
     assert s["hook"] == GOOD["hook"] and s["source"] == "ai:gemini" and s["who"] == "host"
+    assert s["offer"] in promo.OFFERS["host"] and "फ्री" in s["offer"]
+    assert promo.sentences(s) == [GOOD["hook"], GOOD["dream"], s["offer"], GOOD["now"]]
+    assert promo.spoken(s).startswith(GOOD["hook"]) and promo.spoken(s).endswith("दिन।")
 
 
 @pytest.mark.parametrize("bad", [
-    {**GOOD, "spoken": "Aapki rashi ka sach… 100% sach, guarantee ke saath bataenge."},
-    {**GOOD, "spoken": "Meri dost ne Guruji se poocha aur uski shaadi turant ho gayi…"},
-    {**GOOD, "spoken": "Aapki kundli mein bada sankat hai, accident ka yog ban raha hai…"},
-    {**GOOD, "spoken": "Aapki Chandra rashi batati hai ki aap dil ki kaunsi baat kisi se nahi kehte, sabka khayal "
-                       "rakhte ho, par apni baat mann mein rakh lete ho hamesha."},
-    {**GOOD, "spoken": "आपकी चंद्र राशि बताती है कि आप दिल की कौन-सी बात किसी से नहीं कहते…"},
-    {**GOOD, "hook": "Yeh bahut lamba hook hai jo screen par kabhi bhi poora nahi aayega doston"},
+    {**GOOD, "dream": "गुरुजी 100% सच बताएँगे, गारंटी के साथ।"},
+    {**GOOD, "dream": "मेरी दोस्त ने गुरुजी से पूछा और उसकी शादी तुरंत हो गई।"},
+    {**GOOD, "dream": "आपकी कुंडली में बड़ा संकट है, दुर्घटना का योग बन रहा है।"},
+    {**GOOD, "now": "सिर्फ आज, आखिरी मौका, जल्दी करें वरना पछताएँगे।"},
+    {**GOOD, "now": "लाखों लोग गुरुजी से बात कर चुके हैं।"},
+    {**GOOD, "hook": "Kya aap bhi sabka khayal rakhte ho?"},
+    {**GOOD, "hook": "यह बहुत लंबा हुक है जो स्क्रीन पर कभी भी पूरा नहीं आएगा दोस्तों सच में बिल्कुल नहीं आएगा"},
+    {**GOOD, "dream": ""},
 ])
 def test_unsafe_or_bad_scripts_are_replaced(bad):
     router = Router(bad, bad)
     s = promo.write_script(compute_day(DAY), "guruji", router)
     assert s["source"] == "fallback" and len(router.calls) == 2
-    assert promo.problems(s["hook"], s["spoken"]) == []
+    assert promo.problems(s) == []
 
 
-def test_fallbacks_are_safe():
-    for who, items in promo.FALLBACK.items():
-        for hook, spoken in items:
-            assert promo.problems(hook, spoken) == [], (who, hook)
+def test_flirty_or_fear_caption_is_rejected():
+    router = Router({**GOOD, "caption": "हॉट अंदाज़ में जानिए"}, GOOD)
+    s = promo.write_script(compute_day(DAY), "host", router)
+    assert s["source"] == "ai:gemini" and len(router.calls) == 2
 
 
-def test_formats_vary_by_day_and_presenter():
+def test_every_ready_made_script_is_safe():
+    for month in (2, 12):
+        d = compute_day(date(2026, month, 9))
+        for key, _, example in promo.FORMATS:
+            lines = dict(zip(("hook", "dream", "now"), (promo._fill(t, d) for t in example)))
+            assert promo.problems(lines) == [], key
+    for offers in promo.OFFERS.values():
+        for o in offers:
+            assert not promo.PROMO_BANNED.search(o)
+
+
+def test_formats_vary_and_year_ahead_only_around_new_year():
     seen = {promo.pick_format(date(2026, 12, d), "host")[0] for d in range(1, 13)}
     assert len(seen) >= 6
     for d in range(1, 30):
         day = date(2026, 12, d)
         assert promo.pick_format(day, "host") != promo.pick_format(day, "guruji")
+    assert all(promo.pick_format(date(2026, 6, d), w)[0] != "year_ahead" for d in range(1, 31) for w in ("host", "guruji"))
 
 
 def test_prompt_has_real_facts_and_rules():
     router = Router(GOOD)
     promo.write_script(compute_day(DAY), "host", router)
     msgs, kw = router.calls[0]
-    assert "अमावस्या" in msgs[1]["content"] and "Never flirty" in msgs[1]["content"]
-    assert "NEVER: fear" in msgs[0]["content"] and kw["json_mode"] is True
+    assert "अमावस्या" in msgs[1]["content"] and "never tells a personal story" in msgs[1]["content"]
+    assert "NEVER: fear" in msgs[0]["content"] and "fake scarcity" in msgs[0]["content"] and kw["json_mode"] is True
 
 
-def test_captions():
-    d = compute_day(DAY)
-    fb = promo.caption(GOOD, d, "https://x.onrender.com/fb", "facebook")
-    ig = promo.caption(GOOD, d, "https://x.onrender.com/ig", "instagram")
-    assert "https://x.onrender.com/fb" in fb and "http" not in ig and "link profile mein" in ig
+def test_captions_credit_pexels():
+    s = promo.write_script(compute_day(DAY), "host", Router(GOOD))
+    fb = promo.caption(s, "https://x.onrender.com/fb", "facebook", "🎥 Videos: Asha / Pexels")
+    ig = promo.caption(s, "https://x.onrender.com/ig", "instagram")
+    assert "https://x.onrender.com/fb" in fb and fb.endswith("🎥 Videos: Asha / Pexels")
+    assert "http" not in ig and "लिंक प्रोफ़ाइल में" in ig
 
 
-def test_veo_prompt_keeps_person_and_exact_dialogue():
-    p = promo.veo_prompt({**GOOD, "who": "host"})
-    assert "photo" not in p and "plum-purple saree" in p and "9:16" in p and "8 seconds" in p and "Hinglish" in p
-    assert f"\"{GOOD['spoken']} Comment mein link hai.\"" in p and "No subtitles" in p
-    g = promo.veo_prompt({**GOOD, "who": "guruji"})
-    assert "rudraksha" in g and "late sixties" in g and "photo" not in g
+def _video(i, w=1080, h=1920, dur=12, author="Asha"):
+    return {"id": i, "url": f"https://www.pexels.com/video/{i}/", "duration": dur, "user": {"name": author},
+            "video_files": [{"file_type": "video/mp4", "width": 2160, "height": 3840, "link": f"https://v/{i}-4k.mp4"},
+                            {"file_type": "video/mp4", "width": w, "height": h, "link": f"https://v/{i}-hd.mp4"},
+                            {"file_type": "video/mp4", "width": 360, "height": 640, "link": f"https://v/{i}-sd.mp4"}]}
 
 
-def test_promo_prompts_command_saves_for_the_panel(monkeypatch):
+def test_stock_picks_portrait_hd_and_skips_used_clips():
+    asked = []
+
+    def handler(request):
+        asked.append(dict(request.url.params))
+        assert request.headers["Authorization"] == "KEY"
+        n = int(asked.__len__())
+        return httpx.Response(200, json={"videos": [_video(n * 100 + k, author=f"A{k}") for k in range(3)]
+                                         + [_video(9, w=1920, h=1080), _video(8, dur=2)]})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    clips = stock.pick("host", 4, "KEY", seed=1, used={100, 101}, http=http)
+    assert len(clips) == 4 and len({c.id for c in clips}) == 4
+    assert all(c.url.endswith("-hd.mp4") for c in clips)           # never 4K, never landscape, never tiny
+    assert clips[0].id == 102                                      # first search's unused clip
+    assert asked[0]["orientation"] == "portrait" and asked[0]["query"] in stock.QUERIES["host"]["lead"]
+    assert stock.credit(clips).startswith("🎥 Videos: ") and stock.credit(clips).endswith("/ Pexels")
+    assert stock.credit([]) == ""
+
+
+def test_stock_survives_pexels_errors():
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+    assert stock.pick("guruji", 4, "KEY", seed=1, http=http) == []
+
+
+def test_timeline_follows_the_voice():
+    from reels import promo_video
+    s = promo.write_script(compute_day(DAY), "guruji", Router(GOOD))
+    tl = promo_video.timeline(s, 14.0, 3.5)
+    assert tl["spans"][0][0] == promo_video.LEAD_IN and abs(tl["spans"][-1][1] - (promo_video.LEAD_IN + 14)) < 1e-6
+    assert tl["end_start"] == pytest.approx(promo_video.LEAD_IN + 14 + promo_video.GAP)
+    assert tl["total"] == pytest.approx(tl["end_start"] + 3.5 + promo_video.TAIL)
+    quiet = promo_video.timeline(s, None, None)                    # no voice: still readable
+    assert all(b - a >= 2.2 for a, b in quiet["spans"])
+
+
+def test_render_a_real_promo(tmp_path):
+    import shutil
+    import subprocess
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg missing")
+    from reels import promo_video
+    from reels.render import duration
+    s = promo.write_script(compute_day(DAY), "host", Router(GOOD))
+    voice = tmp_path / "v.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=220:d=6", "-ar", "24000", str(voice)],
+                   check=True)
+    clip = tmp_path / "c.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=540x960:rate=25:duration=4",
+                    "-c:v", "libx264", "-preset", "ultrafast", str(clip)], check=True)
+    tl = promo_video.timeline(s, 6.0, None)
+    base = promo_video.base_video([clip], tl["total"], tmp_path / "w", seed=1)
+    out = promo_video.render_promo(s, "facebook", tmp_path / "p.mp4", tmp_path / "w", "x.onrender.com", base, tl,
+                                   voice, None)
+    assert abs(duration(out) - tl["total"]) < 0.3
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height", "-of", "csv=p=0", str(out)], capture_output=True, text=True,
+                           check=True)
+    assert probe.stdout.strip() == "1080,1920"
+    assert promo_video.thumbnail(out, tmp_path / "t.jpg").stat().st_size > 1000
+
+
+def test_promo_command_makes_both_and_keeps_existing(monkeypatch, tmp_path):
     from app.db.store import MemoryStore
-    from reels import run
-    for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+    from reels import promo_video, run
+    for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "PEXELS_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     s = MemoryStore()
     monkeypatch.setattr(run, "_store", lambda: s)
-    assert run.main(["promo-prompts", "--day", "2026-12-09"]) == 0
+    made = []
+    monkeypatch.setattr(promo_video, "base_video", lambda clips, total, work, seed: Path("base.mp4"))
+    monkeypatch.setattr(promo_video, "render_promo",
+                        lambda script, pl, out, *a: made.append((script["who"], pl)) or out.write_bytes(b"v"))
+    monkeypatch.setattr(promo_video, "thumbnail", lambda v, out, at=1.2: out.write_bytes(b"j"))
+    assert run.main(["promo", "--out", str(tmp_path), "--day", "2026-12-09"]) == 0
+    assert made == [("host", "facebook"), ("host", "instagram"), ("guruji", "facebook"), ("guruji", "instagram")]
+    data = json.loads((tmp_path / "promo-manifest.json").read_text())
+    assert [(r["rashi"], r["file_fb"]) for r in data["reels"]] == [(12, "promo-host-facebook.mp4"),
+                                                                    (13, "promo-guruji-facebook.mp4")]
+    assert run.main(["record", "--manifest", str(tmp_path / "promo-manifest.json"),
+                     "--base-url", "https://github.com/o/r/releases/download/reels-2026-12-09"]) == 0
     rows = s.reels_since(DAY)
-    assert [(r["rashi"], r["status"]) for r in rows] == [(12, "needs_video"), (13, "needs_video")]
-    assert rows[0]["text"].endswith("Comment mein link hai.") and "plum-purple saree" in rows[0]["prompt"]
-    assert "/fb" in rows[0]["caption_fb"] and rows[0]["post_at"].astimezone(run.IST).strftime("%H:%M") == "12:30"
+    assert [(r["rashi"], r["status"]) for r in rows] == [(12, "ready"), (13, "ready")]
+    assert rows[0]["post_at"].astimezone(run.IST).strftime("%H:%M") == "12:30"
     assert rows[1]["post_at"].astimezone(run.IST).strftime("%H:%M") == "19:30"
-    s.reel_video_put(rows[0]["id"], b"\x00ftyp" * 10)
-    assert run.main(["promo-prompts", "--day", "2026-12-09"]) == 0          # a second run keeps everything
-    assert s.reel(rows[0]["id"])["status"] == "ready" and s.reel_video_get(rows[0]["id"])
+    assert "/fb" in rows[0]["caption_fb"] and rows[0]["text"].startswith(rows[0]["text"].split()[0])
+    made.clear()
+    assert run.main(["promo", "--out", str(tmp_path / "2"), "--day", "2026-12-09"]) == 0   # never replaces
+    assert made == []
+
+
+def test_ending_voices_cover_both_presenters():
+    from reels import run
+    files = run.ending_voices()
+    assert files["voice-host-v1-facebook.wav"] == (promo.ENDINGS["facebook"], "Kore")
+    assert files["voice-v2-instagram.wav"][1] == "Charon"
+    assert run.ending_file(Path("v"), "guruji", "facebook").name == "voice-v2-facebook.wav"
+    assert run.ending_file(Path("v"), "host", "instagram").name == "voice-host-v1-instagram.wav"
 
 
 def test_upload_play_and_post_from_database(monkeypatch):
@@ -129,14 +231,14 @@ def test_upload_play_and_post_from_database(monkeypatch):
                                    "video_fb": None, "video_ig": None, "prompt": "Create a photorealistic…",
                                    "post_at": datetime.combine(today, time(12, 30), tzinfo=IST), "status": "needs_video"})
         page = c.get("/admin/reels", auth=auth).text
-        assert "PROMO REELS" in page and "Copy Veo prompt" in page and "Needs video" in page and "Upload video" in page
+        assert "PROMO REELS" in page and "Veo" not in page and "Needs video" in page and "Upload video" in page
         assert c.put(f"/admin/reels/{row['id']}/video", auth=auth, content=b"not a video" * 2000).status_code == 400
         assert c.put(f"/admin/reels/{row['id']}/video", auth=auth, content=video).json()["ok"]
         assert c.put(f"/admin/reels/{row['id']}/video", content=video).status_code == 401
         r = c.get(f"/admin/reels/media/{row['id']}/fb", auth=auth, headers={"range": "bytes=0-15"})
         assert r.status_code == 206 and r.content == video[:16]
         assert c.get(f"/admin/reels/media/{row['id']}/fb", auth=auth).content == video
-        assert "Replace video" in c.get("/admin/reels", auth=auth).text
+        assert "Replace my video" in c.get("/admin/reels", auth=auth).text
         # posting reads the video straight from the database
         s = svc.store
         s.set_setting("posting_enabled", True)
