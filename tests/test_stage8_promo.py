@@ -172,7 +172,8 @@ def test_render_a_real_promo(tmp_path):
 
 def test_promo_command_makes_both_and_keeps_existing(monkeypatch, tmp_path):
     from app.db.store import MemoryStore
-    from reels import promo_video, run
+    from reels import promo_video, render, run
+    monkeypatch.setattr(render, "check_tools", lambda: None)          # the test computer may lack ffmpeg
     for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "PEXELS_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     s = MemoryStore()
