@@ -42,6 +42,7 @@ jobs:
       DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       APP_BASE_URL: ${{ vars.APP_BASE_URL || 'https://ai-guruji-us.onrender.com' }}
+      PUBLIC_LINK: ${{ vars.PUBLIC_LINK || 'https://gurujiastro.org' }}        # the link shown in reels and captions
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:

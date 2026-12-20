@@ -261,3 +261,10 @@ Every morning (~4:10 AM, before the rashifal job so they get the free voice allo
 - big hook text, captions, and the same ending card as the rashifal reels.
 They post at 12:30 PM (host) and 7:30 PM (Guruji) when ⚙️ Settings → "Auto-post promo reels" is ON.
 Each caption credits Pexels and the video creators. In 🎬 Reels you can still swap in your own video.
+
+## Your own domain (gurujiastro.org)
+The reels, captions and privacy page use `https://gurujiastro.org` (set as `PUBLIC_LINK` in the
+reels workflows; a GitHub Actions variable `PUBLIC_LINK` overrides it). The old
+`ai-guruji-us.onrender.com` address keeps working too.
+To connect the domain: Render → the service → Settings → Custom Domains → add `gurujiastro.org`
+(Render adds `www` too), then at the domain seller set the DNS records Render shows and click Verify.
