@@ -78,3 +78,7 @@ Swiss Ephemeris library under that licence. Anyone using the service can get the
 source code here. **What is NOT in this repository:** API keys, passwords, the database,
 user conversations and membership records. Those live only in the hosting provider's
 private settings and the private database.
+
+Place names and coordinates for the offline town list (`app/kundli/data/places_in.json.gz`) come from
+[GeoNames](https://www.geonames.org), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+(India, places with 1,000+ people; Ballia added by hand).

@@ -153,8 +153,8 @@ def test_geocode_uses_cache_and_india_first(monkeypatch):
     from app.config import get_settings
     get_settings.cache_clear()
 
-    p1 = geo.geocode("Prayagraj", client=client)
-    p2 = geo.geocode("  prayagraj ", client=client)
+    p1 = geo.geocode("Sarai Mirkhurd Tola", client=client)        # a village: not in the offline list
+    p2 = geo.geocode("  sarai mirkhurd   tola ", client=client)
     assert p1 == p2
     assert p1.tz_name == "Asia/Kolkata"
     assert len(calls) == 1                         # second lookup came from the cache
@@ -204,7 +204,7 @@ def test_photon_used_when_nominatim_blocks_us(monkeypatch):
         return httpx.Response(200, json={"features": [{"geometry": {"coordinates": [76.13, 28.79]},
                               "properties": {"name": "Bhiwani", "county": "Bhiwani", "state": "Haryana", "country": "India"}}]})
 
-    p = geo.geocode("Bhiwani", client=_geo_client(handler))
+    p = geo.geocode("Zyxqvil", client=_geo_client(handler))
     assert p.display_name == "Bhiwani, Haryana, India" and p.short_name == "Bhiwani, Haryana"
     assert geo.last_errors["nominatim"] == "HTTP 403"
 
@@ -225,4 +225,23 @@ def test_photon_used_when_nominatim_finds_nothing(monkeypatch):
 def test_both_services_down(monkeypatch):
     _fast(monkeypatch)
     with pytest.raises(geo.GeocoderUnavailable):
-        geo.geocode("Mumbai", client=_geo_client(lambda req: httpx.Response(503)))
+        geo.geocode("Chhota Gaon Khas", client=_geo_client(lambda req: httpx.Response(503)))
+
+
+def test_towns_are_found_offline_without_internet(monkeypatch):
+    _fast(monkeypatch)
+
+    def no_network(req):
+        raise AssertionError("should not go online for a known town")
+
+    for q, name in (("Varanasi", "Varanasi"), ("वाराणसी", "Varanasi"), ("प्रयागराज", "Prayagraj"),
+                    ("Ballia UP", "Ballia"), ("लखनऊ", "Lucknow"), ("नई दिल्ली", "Delhi")):
+        p = geo.geocode(q, client=_geo_client(no_network))
+        assert p.display_name.startswith(name) and p.tz_name == "Asia/Kolkata", q
+    assert geo.geocode("Gorakhpur", client=_geo_client(no_network)).longitude > 83    # the UP city
+
+
+def test_loose_offline_match_when_maps_are_down(monkeypatch):
+    _fast(monkeypatch)
+    p = geo.geocode("Muzaffarpurr", client=_geo_client(lambda req: httpx.Response(503)))
+    assert p.display_name.startswith("Muzaffarpur")

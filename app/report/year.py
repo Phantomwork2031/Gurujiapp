@@ -176,7 +176,7 @@ def _slow_planet_story(months: list[Month], planet: str, lines: dict) -> list[di
 
 
 def year_facts(name: str, dob: date, birth_time: time | None, lat: float, lon: float, tz: str, place: str,
-               year: int = 2027) -> YearFacts:
+               year: int = 2027, hide_lagna: bool = False) -> YearFacts:
     chart = compute_chart(dob, birth_time, lat, lon, tz)
     moon = chart.moon
     moon_index, nak_index = moon.rashi_index, moon.nakshatra_index
@@ -208,7 +208,7 @@ def year_facts(name: str, dob: date, birth_time: time | None, lat: float, lon: f
         year=year, name=name, dob=dob.isoformat(), birth_time=birth_time.strftime("%H:%M") if birth_time else None,
         place=place, moon_rashi=RASHIS[moon_index][1], moon_rashi_index=moon_index,
         nakshatra=NAKSHATRAS[nak_index][1],
-        nakshatra_index=nak_index, lagna=chart.lagna.rashi_hi if chart.lagna else None,
+        nakshatra_index=nak_index, lagna=chart.lagna.rashi_hi if chart.lagna and not hide_lagna else None,
         sun_rashi=chart.planets["Sun"].rashi_hi, moon_lord=PLANET_HINDI[lord],
         dashas=dashas, main_dasha=PLANET_HINDI.get(main, ""), main_dasha_theme=DASHA_HI.get(main, ""),
         jupiter=_slow_planet_story(months, "Jupiter", JUPITER_LINE),

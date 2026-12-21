@@ -2,7 +2,8 @@
 Turn a place name typed by a user ("Prayagraj", "वाराणसी", "Ballia UP") into
 latitude, longitude and time zone.
 
-Two free map services, tried in order:
+First our own offline list of Indian towns (app/kundli/places.py — instant, never down),
+then two free map services, then a looser offline match:
   1. Nominatim (OpenStreetMap)
   2. Photon (komoot, also OpenStreetMap data, typo-tolerant) — used when
      Nominatim refuses us (shared cloud servers sometimes get blocked) or
@@ -133,10 +134,14 @@ def geocode(query: str, client: httpx.Client | None = None) -> Place:
         raise PlaceNotFound(query)
     if key in _cache:
         return _cache[key]
+    from app.kundli import places
+    hit = places.lookup(query, fuzzy=False)          # towns and cities: instant, no internet needed
+    if hit:
+        return _remember(key, Place(query, f"{hit['name']}, India", hit["lat"], hit["lon"], "Asia/Kolkata"))
 
     user_agent = get_settings().nominatim_user_agent or "AIGuruji/0.1"
     own_client = client is None
-    client = client or httpx.Client(headers={"User-Agent": user_agent}, timeout=12)
+    client = client or httpx.Client(headers={"User-Agent": user_agent}, timeout=6)
     hits: list[dict] = []
     failures = 0
     try:
@@ -156,11 +161,17 @@ def geocode(query: str, client: httpx.Client | None = None) -> Place:
             client.close()
 
     if not hits:
+        hit = places.lookup(query, fuzzy=True)       # spelled differently ("वाराणसी" style) or the maps are down
+        if hit:
+            return _remember(key, Place(query, f"{hit['name']}, India", hit["lat"], hit["lon"], "Asia/Kolkata"))
         if failures == 2:
             raise GeocoderUnavailable("both map services failed: " + ", ".join(f"{k} {v}" for k, v in last_errors.items()))
         raise PlaceNotFound(query)
     hit = hits[0]
     lat, lon = float(hit["lat"]), float(hit["lon"])
-    place = Place(query, hit.get("display_name", query), lat, lon, _timezone_for(lat, lon))
+    return _remember(key, Place(query, hit.get("display_name", query), lat, lon, _timezone_for(lat, lon)))
+
+
+def _remember(key: str, place: Place) -> Place:
     _cache[key] = place
     return place

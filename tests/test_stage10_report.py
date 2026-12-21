@@ -126,11 +126,25 @@ def test_unique_amounts_and_reject(store):  # noqa: F811
 
 @pytest.mark.parametrize("bad, msg", [
     ({"name": ""}, "नाम"), ({"dob": "2999-01-01"}, "तारीख"), ({"dob": "kal"}, "तारीख"),
-    ({"place": ""}, "शहर"), ({"place": "nowhere land"}, "नहीं मिली"), ({"time": "25:99"}, "समय"),
+    ({"place": ""}, "शहर"), ({"time": "25:99"}, "समय"),
 ])
 def test_bad_details(bad, msg):
     with pytest.raises(OrderError, match=msg):
         svc().start(form(**bad))
+
+
+def test_place_problems_never_stop_a_buyer():
+    from app.kundli.geo import GeocoderUnavailable
+
+    def down(q):
+        raise GeocoderUnavailable("maps down")
+    s = ReportService(MemoryStore(), down, None, upi_id=UPI, background=False)
+    for svc_ in (s, svc()):                                   # maps down / place not found
+        t, v = svc_.start(form(place="nowhere land"))
+        assert v["status"] == "pending" and v["preview"]["approx_place"] is True and v["preview"]["lagna"] is None
+        o = svc_.find(t)
+        assert o["place"] == "nowhere land" and svc_.approve(o["id"])
+        assert svc_.view(svc_.find(t))["report"]["facts"]["lagna"] is None
 
 
 def test_unknown_time_is_fine():
@@ -233,7 +247,7 @@ def test_owner_makes_a_report_for_a_whatsapp_buyer(client):
     new = client.post(f"/admin/reports/{oid}/link", auth=auth).json()["token"]
     assert client.get(f"/api/report/view?t={token}").status_code == 404           # old link stops
     assert client.get(f"/api/report/view?t={new}").json()["view"]["report_status"] == "ready"
-    assert client.post("/admin/reports", auth=auth, json=form(place="nowhere")).status_code == 400
+    assert client.post("/admin/reports", auth=auth, json=form(name="")).status_code == 400
     assert "रमेश" in client.get("/admin/reports", auth=auth).text
 
 

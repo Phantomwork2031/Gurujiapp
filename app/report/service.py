@@ -20,13 +20,14 @@ import threading
 from datetime import date, datetime, time, timedelta
 
 from app.db.store import hash_token, now
-from app.kundli.geo import GeocoderUnavailable, PlaceNotFound
+from app.kundli.geo import GeocoderUnavailable, Place, PlaceNotFound
 from app.payments import upi
 from app.report import writer
 from app.report.year import LEVEL_HI, MONTHS_HI, preview, year_facts
 
 log = logging.getLogger("guruji.report")
 STUCK_AFTER = timedelta(minutes=10)
+INDIA_MIDDLE = (21.1458, 79.0882)          # Nagpur — used when a birth place can't be found
 
 
 class OrderError(ValueError):
@@ -81,19 +82,22 @@ class ReportService:
         place_q = re.sub(r"\s+", " ", str(data.get("place") or "")).strip()
         if not 2 <= len(place_q) <= 80:
             raise OrderError("कृपया जन्म का शहर या गाँव लिखिए।")
+        approx = False
         try:
             place = self.geocoder(place_q)
-        except PlaceNotFound as exc:
-            raise OrderError("यह जगह नहीं मिली। पास के किसी बड़े शहर या ज़िले का नाम लिखिए।") from exc
-        except GeocoderUnavailable as exc:
-            raise OrderError("अभी जगह ढूँढने में दिक्कत आ रही है, एक मिनट बाद फिर कोशिश कीजिए।") from exc
-        facts = year_facts(name, dob, tob, place.latitude, place.longitude, place.tz_name, place.short_name, self.year)
+        except (PlaceNotFound, GeocoderUnavailable):
+            # Never stop a buyer over the map: use the middle of India. The yearly report is read from the
+            # Moon, which hardly moves with place; only the ascendant (lagna) needs the exact place — hidden.
+            place, approx = Place(place_q, place_q, *INDIA_MIDDLE, "Asia/Kolkata"), True
+        facts = year_facts(name, dob, tob, place.latitude, place.longitude, place.tz_name,
+                           place_q if approx else place.short_name, self.year, hide_lagna=approx)
         token = secrets.token_urlsafe(18)
         amount = upi.choose_amount(self.price, self.store.open_amounts_since(now() - timedelta(days=7)))
         order = self.store.order_create({
             "token_hash": hash_token(token), "product": f"year{self.year}", "name": name, "dob": dob,
             "birth_time": tob, "place": place.short_name, "lat": place.latitude, "lon": place.longitude,
-            "tz": place.tz_name, "amount_paise": amount, "source": (source or None), "preview": preview(facts)})
+            "tz": place.tz_name, "amount_paise": amount, "source": (source or None),
+            "preview": {**preview(facts), "approx_place": approx}})
         return token, self.view(order)
 
     def find(self, token: str | None) -> dict | None:
@@ -194,7 +198,7 @@ class ReportService:
             if tob is not None and not isinstance(tob, time):
                 tob = time.fromisoformat(str(tob)[:5])
             facts = year_facts(o["name"], dob, tob, o["lat"], o["lon"], o["tz"] or "Asia/Kolkata", o["place"],
-                               self.year)
+                               self.year, hide_lagna=bool((o.get("preview") or {}).get("approx_place")))
             router = None
             if self.router_factory is not None:
                 try:
