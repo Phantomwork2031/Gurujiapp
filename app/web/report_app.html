@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3b1d0e">
+<title>आपका 2027 — निजी वर्षफल रिपोर्ट · गुरुजी</title>
+<meta name="description" content="आपकी जन्म तारीख से बनी आपकी अपनी 2027 रिपोर्ट: हर महीने का हाल, आपकी शुभ तारीखें, काम, पैसा, रिश्ते और मन।">
+<style>
+  :root { --bg:#fff8ee; --ink:#2b1a10; --soft:#7a5a44; --gold:#e0a526; --gold-d:#b57d0a; --deep:#3b1d0e;
+          --green:#128c4a; --card:#ffffff; --line:#f0dfc4; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 18px/1.6 "Noto Sans Devanagari","Hind",system-ui,sans-serif; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 0 16px 40px; }
+  header.top { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; background:var(--deep); color:#fff3dc; }
+  header.top a { color:#ffd88a; text-decoration:none; font-size:15px; }
+  .hero { margin: 0 -16px; padding: 34px 22px 30px; text-align:center; color:#fff3dc;
+          background: radial-gradient(circle at 50% 0%, #7a3b12 0%, #3b1d0e 70%); }
+  .hero h1 { font-size: 34px; line-height:1.25; margin: 6px 0 10px; color:#ffd36b; }
+  .hero p { margin:0; font-size:18px; opacity:.95; }
+  .stars { font-size: 30px; letter-spacing: 6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; margin:16px 0;
+          box-shadow: 0 2px 8px rgba(80,40,10,.06); }
+  .list { list-style:none; padding:0; margin:0; }
+  .list li { padding: 9px 0; border-bottom: 1px dashed var(--line); display:flex; gap:12px; align-items:flex-start; }
+  .list li:last-child { border-bottom:0; }
+  .list .i { font-size: 24px; width: 32px; text-align:center; flex:none; }
+  .price { text-align:center; font-size: 20px; }
+  .price b { font-size: 38px; color: var(--deep); }
+  .btn { display:block; width:100%; border:0; border-radius:16px; padding:18px; font: inherit; font-size:21px; font-weight:700;
+         text-align:center; text-decoration:none; cursor:pointer; margin: 12px 0; }
+  .btn.gold { background: linear-gradient(180deg,#ffcf5a,#e0a526); color:#3b1d0e; box-shadow: 0 4px 0 #b57d0a; }
+  .btn.green { background:#16a34a; color:#fff; box-shadow: 0 4px 0 #0f7a36; }
+  .btn.light { background:#fff; color:var(--deep); border:2px solid var(--line); font-size:18px; padding:14px; }
+  .btn:active { transform: translateY(2px); box-shadow:none; }
+  .small { font-size: 14px; color: var(--soft); line-height:1.5; }
+  .center { text-align:center; }
+  label { display:block; font-weight:700; margin: 14px 0 6px; }
+  input, select { width:100%; font: inherit; font-size:19px; padding: 13px 14px; border:2px solid var(--line); border-radius:14px; background:#fff; color:var(--ink); }
+  input:focus, select:focus { outline: none; border-color: var(--gold); }
+  .row3 { display:grid; grid-template-columns: 1fr 1.4fr 1.2fr; gap:8px; }
+  .check { display:flex; gap:10px; align-items:center; font-weight:400; margin-top:10px; }
+  .check input { width:24px; height:24px; }
+  .err { background:#fde8e8; color:#9b1c1c; border-radius:12px; padding:10px 14px; margin-top:12px; display:none; }
+  .months { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin: 12px 0 4px; }
+  .mchip { background: linear-gradient(180deg,#fff2c6,#ffd36b); border:2px solid #e0a526; color:#3b1d0e; border-radius:14px;
+           padding: 10px 16px; font-weight:800; font-size:22px; }
+  .facts { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .fact { background:#fff6e6; border-radius:12px; padding:10px; text-align:center; }
+  .fact .k { font-size:13px; color:var(--soft); } .fact .v { font-weight:800; font-size:20px; }
+  .lock li { color: var(--soft); }
+  .qr { display:flex; justify-content:center; } .qr svg { width: 190px; height: 190px; }
+  .amount { font-size: 34px; font-weight: 800; color: var(--deep); }
+  .note { background:#fff6e6; border-radius:12px; padding:10px 14px; font-size:15px; }
+  .linkbox { display:flex; gap:8px; margin-top:8px; }
+  .linkbox input { font-size:14px; padding:10px; }
+  .linkbox button { flex:none; border:0; border-radius:12px; background:var(--deep); color:#fff; padding: 0 14px; font: inherit; font-size:15px; }
+  .spin { width: 46px; height: 46px; border: 5px solid #f3e1bd; border-top-color: var(--gold); border-radius: 50%;
+          animation: s 1s linear infinite; margin: 10px auto; } @keyframes s { to { transform: rotate(360deg); } }
+  h2 { font-size: 24px; margin: 26px 0 8px; color: var(--deep); }
+  .mcard { border-left: 6px solid var(--gold); }
+  .mcard h3 { margin:0 0 6px; font-size:22px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .badge { font-size:13px; padding: 4px 10px; border-radius: 20px; white-space:nowrap; }
+  .great { border-left-color:#e0a526; } .great .badge { background:#ffe7a3; color:#6b4300; }
+  .good { border-left-color:#16a34a; } .good .badge { background:#dcfce7; color:#14532d; }
+  .mixed { border-left-color:#60a5fa; } .mixed .badge { background:#dbeafe; color:#1e3a8a; }
+  .slow { border-left-color:#a78bfa; } .slow .badge { background:#ede9fe; color:#4c1d95; }
+  .dates { font-size:15px; margin-top:8px; color:var(--soft); } .dates b { color:var(--ink); }
+  .area h3 { margin:0 0 4px; }
+  .rhead { text-align:center; padding: 26px 10px 10px; }
+  .rhead h1 { margin: 4px 0; font-size: 30px; color: var(--deep); }
+  .hidden { display:none !important; }
+  @media print {
+    header.top, .noprint, .btn { display:none !important; }
+    body { background:#fff; font-size: 13pt; }
+    .card { box-shadow:none; break-inside: avoid; }
+    h2 { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+<header class="top noprint"><span>🙏 गुरुजी</span><a href="/">गुरुजी से बात करें →</a></header>
+<div class="wrap">
+
+  <!-- 1. Landing -->
+  <section id="home">
+    <div class="hero">
+      <div class="stars">✨🌙✨</div>
+      <h1>आपका 2027<br>कैसा होगा?</h1>
+      <p>आपकी जन्म तारीख से बनी, सिर्फ़ आपकी —<br>2027 की निजी वर्षफल रिपोर्ट</p>
+    </div>
+    <a id="mine" class="btn light hidden" href="#">📜 मेरी रिपोर्ट खोलें</a>
+    <div class="card">
+      <ul class="list">
+        <li><span class="i">🌟</span><span><b>आपके 3 सुनहरे महीने</b> — कब बड़ा क़दम उठाएँ</span></li>
+        <li><span class="i">📅</span><span><b>हर महीने का हाल</b> — पूरे 12 महीने</span></li>
+        <li><span class="i">🗓️</span><span><b>हर महीने की शुभ तारीखें</b> — इंटरव्यू, नई शुरुआत, ज़रूरी बात के लिए</span></li>
+        <li><span class="i">💼</span><span><b>काम, पैसा, रिश्ते और मन</b> — चारों पर अलग बात</span></li>
+        <li><span class="i">🎨</span><span><b>आपका शुभ रंग, अंक, दिन और मंत्र</b></span></li>
+        <li><span class="i">📄</span><span><b>फ़ोन में हमेशा के लिए</b> — PDF में सेव कर सकते हैं</span></li>
+      </ul>
+    </div>
+    <div class="price">पूरी रिपोर्ट सिर्फ़ <b>₹__PRICE__</b></div>
+    <p class="center small" style="margin:4px 0 0">अपने 3 सुनहरे महीने पहले <b>मुफ़्त</b> में देखिए</p>
+    <button class="btn gold" onclick="go('form')">अपना 2027 देखें ✨</button>
+    <p class="small center">रिपोर्ट आपकी जन्म जानकारी से ज्योतिष की गणना और AI की मदद से बनती है। यह मार्गदर्शन है —
+      डॉक्टर, वकील या पैसों के निवेश की सलाह नहीं।</p>
+  </section>
+
+  <!-- 2. Birth details -->
+  <section id="form" class="hidden">
+    <h2>अपनी जन्म जानकारी भरें</h2>
+    <p class="small" style="margin-top:0">बस 4 बातें — एक मिनट लगेगा 🙏</p>
+    <div class="card">
+      <label for="name">1. आपका नाम</label>
+      <input id="name" autocomplete="name" placeholder="जैसे: सुनीता शर्मा">
+      <label>2. जन्म तारीख</label>
+      <div class="row3">
+        <select id="dd"><option value="">दिन</option></select>
+        <select id="mm"><option value="">महीना</option></select>
+        <select id="yy"><option value="">साल</option></select>
+      </div>
+      <label for="tob">3. जन्म का समय</label>
+      <input id="tob" type="time">
+      <label class="check"><input id="tu" type="checkbox"> समय नहीं पता</label>
+      <label for="place">4. जन्म स्थान (शहर या गाँव)</label>
+      <input id="place" placeholder="जैसे: वाराणसी">
+      <div id="ferr" class="err"></div>
+    </div>
+    <button id="startBtn" class="btn gold" onclick="start()">मेरे सुनहरे महीने दिखाइए ✨</button>
+    <p class="small center">आपकी जानकारी सिर्फ़ आपकी रिपोर्ट बनाने के लिए है। <a href="/privacy">प्राइवेसी</a></p>
+  </section>
+
+  <!-- 3. Free preview + pay -->
+  <section id="preview" class="hidden">
+    <div class="rhead"><div class="stars">🌟</div><h1 id="pvName"></h1></div>
+    <div class="card center">
+      <div class="small">2027 में आपके 3 सबसे सुनहरे महीने</div>
+      <div id="pvMonths" class="months"></div>
+      <div class="small" id="pvDasha" style="margin-top:8px"></div>
+    </div>
+    <div class="card"><div class="facts" id="pvFacts"></div></div>
+    <div class="card">
+      <b>पूरी रिपोर्ट में आपके लिए:</b>
+      <ul class="list lock">
+        <li><span class="i">🔒</span><span>इन सुनहरे महीनों में क्या करें, क्या शुरू करें</span></li>
+        <li><span class="i">🔒</span><span>बाकी हर महीने का पूरा हाल</span></li>
+        <li><span class="i">🔒</span><span>हर महीने की आपकी शुभ तारीखें</span></li>
+        <li><span class="i">🔒</span><span>काम, पैसा, रिश्ते और मन — चारों पर</span></li>
+        <li><span class="i">🔒</span><span>आपका स्वभाव, शुभ रंग, अंक और मंत्र</span></li>
+      </ul>
+    </div>
+    <div class="card center" id="payBox">
+      <div>पूरी रिपोर्ट</div>
+      <div class="amount">₹<span id="amt"></span></div>
+      <div class="note">⚠️ ठीक <b>₹<span class="amt2"></span></b> ही भेजें — इन पैसों से हम आपका भुगतान पहचानते हैं।</div>
+      <a id="upiBtn" class="btn green" href="#">📲 UPI से ₹<span class="amt2"></span> भरें</a>
+      <div class="small">PhonePe · Google Pay · Paytm · कोई भी UPI ऐप</div>
+      <div id="qrWrap" class="hidden"><p class="small">या दूसरे फ़ोन से यह QR स्कैन करें:</p><div class="qr" id="qr"></div></div>
+      <div class="small" id="upiId"></div>
+      <button class="btn gold" onclick="claim()">✅ मैंने पैसे भेज दिए</button>
+    </div>
+    <div class="card"><b>📌 यह लिंक सँभालकर रखें</b> — आपकी रिपोर्ट इसी पर खुलेगी:
+      <div class="linkbox"><input class="mylink" readonly><button onclick="copyLink(this)">कॉपी</button></div>
+      <a class="btn light wa" href="#" target="_blank" rel="noopener">WhatsApp पर ख़ुद को भेजें</a>
+    </div>
+  </section>
+
+  <!-- 4. Waiting for the owner to confirm -->
+  <section id="wait" class="hidden">
+    <div class="rhead"><div class="stars">🙏</div><h1>धन्यवाद!</h1></div>
+    <div class="card center">
+      <div class="spin"></div>
+      <p>आपका भुगतान देखा जा रहा है। पुष्टि होते ही <b>आपकी रिपोर्ट इसी पेज पर खुल जाएगी</b> — आम तौर पर कुछ घंटों में।</p>
+      <p class="small">यह पेज बंद कर दें तो भी कोई बात नहीं — नीचे वाले लिंक से कभी भी खोलिए।</p>
+    </div>
+    <div class="card">
+      <label for="utr">UTR नंबर (ज़रूरी नहीं)</label>
+      <p class="small" style="margin:0 0 6px">UPI ऐप में पेमेंट के नीचे 12 अंकों का नंबर — इससे पुष्टि जल्दी होती है।</p>
+      <input id="utr" inputmode="numeric" placeholder="जैसे: 412345678901">
+      <button class="btn light" onclick="sendUtr()">UTR भेजें</button>
+      <div id="utrOk" class="small hidden">✅ मिल गया, धन्यवाद!</div>
+    </div>
+    <div class="card"><b>📌 आपकी रिपोर्ट का लिंक</b>
+      <div class="linkbox"><input class="mylink" readonly><button onclick="copyLink(this)">कॉपी</button></div>
+      <a class="btn light wa" href="#" target="_blank" rel="noopener">WhatsApp पर ख़ुद को भेजें</a>
+    </div>
+    <a class="btn light" id="payAgain" href="#" onclick="show('preview');return false">↩︎ भुगतान वाला पेज फिर से देखें</a>
+  </section>
+
+  <!-- 5. Making / rejected -->
+  <section id="making" class="hidden">
+    <div class="rhead"><div class="stars">✨</div><h1>आपकी रिपोर्ट बन रही है</h1></div>
+    <div class="card center"><div class="spin"></div><p>भुगतान मिल गया 🙏 आपकी कुंडली से आपका 2027 लिखा जा रहा है — बस एक-दो मिनट।</p></div>
+  </section>
+  <section id="rejected" class="hidden">
+    <div class="card center"><h2>भुगतान नहीं मिल पाया 🙏</h2>
+      <p>हमें इस ऑर्डर का भुगतान नहीं दिखा। अगर आपके पैसे कट गए हैं, तो गुरुजी की चैट में UTR नंबर के साथ बताइए — हम ज़रूर देखेंगे।</p>
+      <a class="btn gold" href="/">गुरुजी की चैट खोलें</a></div>
+  </section>
+
+  <!-- 6. The report -->
+  <section id="report" class="hidden"></section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MONTHS = ["जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"];
+const KEY = 'guruji_report_token';
+let token = null, timer = null, last = null;
+const params = new URLSearchParams(location.search);
+const source = params.get('s') || '';
+
+function show(id) {
+  for (const s of document.querySelectorAll('section')) s.classList.toggle('hidden', s.id !== id);
+  window.scrollTo(0, 0);
+}
+function go(id) { show(id); history.pushState({id}, '', location.pathname + location.search); }
+window.onpopstate = () => { if (!token) show('home'); };
+
+// date pickers
+(function () {
+  for (let d = 1; d <= 31; d++) $('dd').add(new Option(d, d));
+  MONTHS.forEach((m, i) => $('mm').add(new Option(m, i + 1)));
+  for (let y = new Date().getFullYear(); y >= 1930; y--) $('yy').add(new Option(y, y));
+  $('tu').onchange = () => { $('tob').disabled = $('tu').checked; if ($('tu').checked) $('tob').value = ''; };
+})();
+
+function myLink() { return location.origin + '/r/' + token; }
+function fillLinks() {
+  for (const el of document.querySelectorAll('.mylink')) el.value = myLink();
+  const text = encodeURIComponent('मेरी 2027 वर्षफल रिपोर्ट का लिंक: ' + myLink());
+  for (const el of document.querySelectorAll('.wa')) el.href = 'https://wa.me/?text=' + text;
+}
+function copyLink(btn) {
+  navigator.clipboard && navigator.clipboard.writeText(myLink());
+  btn.textContent = '✅'; setTimeout(() => btn.textContent = 'कॉपी', 1500);
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'कुछ गड़बड़ हुई, फिर से कोशिश कीजिए।');
+  return d;
+}
+
+async function start() {
+  const err = $('ferr'); err.style.display = 'none';
+  const dd = $('dd').value, mm = $('mm').value, yy = $('yy').value;
+  const body = { name: $('name').value.trim(), place: $('place').value.trim(),
+                 dob: (yy && mm && dd) ? `${yy}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}` : '',
+                 time: $('tob').value, time_unknown: $('tu').checked, s: source };
+  let msg = !body.name ? 'कृपया अपना नाम लिखिए।' : !body.dob ? 'कृपया जन्म का दिन, महीना और साल चुनिए।'
+          : (!body.time && !body.time_unknown) ? 'जन्म का समय भरिए, या "समय नहीं पता" पर टिक कीजिए।'
+          : !body.place ? 'कृपया जन्म का शहर या गाँव लिखिए।' : '';
+  if (msg) { err.textContent = msg; err.style.display = 'block'; return; }
+  const b = $('startBtn'); b.disabled = true; b.textContent = 'आपकी कुंडली देखी जा रही है… ✨';
+  try {
+    const d = await api('/api/report/start', body);
+    token = d.token; try { localStorage.setItem(KEY, token); } catch (e) {}
+    history.replaceState({}, '', '/r/' + token);
+    render(d.view);
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  b.disabled = false; b.textContent = 'मेरे सुनहरे महीने दिखाइए ✨';
+}
+
+function renderPreview(v) {
+  const p = v.preview;
+  $('pvName').textContent = p.name + ' जी का 2027';
+  $('pvMonths').innerHTML = p.best_months.map(m => `<span class="mchip">${esc(m)}</span>`).join('');
+  $('pvDasha').textContent = p.main_dasha ? `पूरे साल ${p.main_dasha} की महादशा — ${p.main_dasha_theme}` : '';
+  const f = [['चंद्र राशि', p.moon_rashi], ['नक्षत्र', p.nakshatra]];
+  if (p.lagna) f.push(['लग्न', p.lagna]);
+  f.push(['महादशा', p.main_dasha]);
+  $('pvFacts').innerHTML = f.map(([k, val]) => `<div class="fact"><div class="k">${k}</div><div class="v">${esc(val)}</div></div>`).join('');
+  if (v.pay) {
+    $('amt').textContent = v.pay.amount;
+    for (const el of document.querySelectorAll('.amt2')) el.textContent = v.pay.amount;
+    if (v.pay.link) { $('upiBtn').href = v.pay.link; $('qr').innerHTML = v.pay.qr; $('qrWrap').classList.remove('hidden'); }
+    $('upiId').textContent = v.pay.upi_id ? 'UPI ID: ' + v.pay.upi_id : '';
+  }
+}
+
+function render(v) {
+  last = v; fillLinks(); clearTimeout(timer);
+  if (v.status === 'pending') { renderPreview(v); show('preview'); }
+  else if (v.status === 'claimed') { renderPreview(v); show('wait'); poll(20000); }
+  else if (v.status === 'rejected') show('rejected');
+  else if (v.status === 'approved' && v.report_status !== 'ready') { show('making'); poll(5000); }
+  else if (v.report) { renderReport(v.report); show('report'); }
+}
+function poll(ms) { timer = setTimeout(async () => { try { render((await api('/api/report/view?t=' + encodeURIComponent(token))).view); } catch (e) { poll(ms); } }, ms); }
+
+async function claim() { try { render((await api('/api/report/claim', {t: token})).view); } catch (e) { alert(e.message); } }
+async function sendUtr() {
+  const u = $('utr').value.replace(/\D/g, '');
+  if (u.length !== 12) { alert('UTR 12 अंकों का होता है।'); return; }
+  await api('/api/report/claim', {t: token, utr: u}); $('utrOk').classList.remove('hidden');
+}
+
+function renderReport(r) {
+  const f = r.facts, w = r.words, L = r.levels_hi;
+  const dob = f.dob.split('-').reverse().join('/');
+  const chips = list => list.map(m => `<span class="mchip">${esc(MONTHS[m - 1])}</span>`).join('');
+  const months = f.months.map((m, i) => `
+    <div class="card mcard ${m.level}">
+      <h3>${esc(m.name_hi)} <span class="badge">${esc(L[m.level])}</span></h3>
+      <div>${esc(w.months[i])}</div>
+      <div class="dates">🗓️ <b>शुभ तारीखें:</b> ${m.good_dates.length ? esc(m.good_dates.join(', ')) : '—'}</div>
+      ${m.gentle_dates.length ? `<div class="dates">🌿 <b>आराम से चलें:</b> ${esc(m.gentle_dates.join(', '))}</div>` : ''}
+    </div>`).join('');
+  const areas = [['kaam', '💼 काम और करियर'], ['paisa', '💰 पैसा और बचत'], ['rishte', '❤️ रिश्ते और परिवार'], ['man', '🧘 मन और सुकून']]
+    .map(([k, t]) => `<div class="card area"><h3>${t}</h3><div>${esc(w.areas[k])}</div></div>`).join('');
+  const dashas = f.dashas.map(d => `<li><span class="i">🪐</span><span>${esc(d.md)}–${esc(d.ad)}: ${esc(d.from.split('-').reverse().join('/'))} से ${esc(d.to.split('-').reverse().join('/'))}</span></li>`).join('');
+  $('report').innerHTML = `
+    <div class="rhead"><div class="stars">✨🌙✨</div><h1>${esc(f.name)} जी का ${f.year}</h1>
+      <div class="small">निजी वर्षफल · जन्म ${esc(dob)}${f.birth_time ? ', ' + esc(f.birth_time) : ''} · ${esc(f.place)}</div></div>
+    <div class="noprint">
+      <button class="btn gold" onclick="window.print()">📄 PDF में सेव करें</button>
+      <a class="btn light wa" href="#" target="_blank" rel="noopener">WhatsApp पर लिंक सेव करें</a>
+    </div>
+    <div class="card"><div class="facts">
+      <div class="fact"><div class="k">चंद्र राशि</div><div class="v">${esc(f.moon_rashi)}</div></div>
+      <div class="fact"><div class="k">नक्षत्र</div><div class="v">${esc(f.nakshatra)}</div></div>
+      ${f.lagna ? `<div class="fact"><div class="k">लग्न</div><div class="v">${esc(f.lagna)}</div></div>` : ''}
+      <div class="fact"><div class="k">सूर्य राशि</div><div class="v">${esc(f.sun_rashi)}</div></div>
+    </div></div>
+    <h2>🌟 आपका ${f.year} — एक नज़र में</h2>
+    <div class="card"><div>${esc(w.year)}</div>
+      <div class="small" style="margin-top:12px">सुनहरे महीने</div><div class="months" style="justify-content:flex-start">${chips(f.best_months)}</div>
+      <div class="small" style="margin-top:8px">धैर्य के महीने: ${esc(f.gentle_months.map(m => MONTHS[m - 1]).join(', '))}</div>
+      <ul class="list" style="margin-top:10px">${dashas}</ul></div>
+    <h2>🙏 आपका स्वभाव</h2><div class="card">${esc(w.swabhav)}</div>
+    <h2>📅 महीने-दर-महीना</h2>${months}
+    <h2>🧭 जीवन के चार हिस्से</h2>${areas}
+    <h2>🎨 आपके लिए शुभ</h2>
+    <div class="card"><div class="facts">
+      <div class="fact"><div class="k">शुभ रंग</div><div class="v">${esc(f.lucky.colour)}</div></div>
+      <div class="fact"><div class="k">शुभ अंक</div><div class="v">${esc(f.lucky.number)}</div></div>
+      <div class="fact"><div class="k">शुभ दिन</div><div class="v">${esc(f.lucky.day)}</div></div>
+      <div class="fact"><div class="k">आपका मंत्र</div><div class="v" style="font-size:16px">${esc(f.lucky.mantra)}</div></div>
+    </div>
+    <ul class="list" style="margin-top:10px">${w.advice.map(a => `<li><span class="i">🪔</span><span>${esc(a)}</span></li>`).join('')}</ul></div>
+    <div class="card center noprint"><b>किसी महीने के बारे में और पूछना है?</b>
+      <a class="btn gold" href="/">गुरुजी से बात करें →</a></div>
+    <p class="small center">यह रिपोर्ट आपकी जन्म जानकारी से ज्योतिष की गणना (लाहिड़ी अयनांश) और AI की मदद से बनी है।
+      यह मार्गदर्शन के लिए है — डॉक्टर, वकील या निवेश की सलाह नहीं। ग्रह इशारा करते हैं, रास्ता आपकी मेहनत बनाती है 🙏</p>`;
+  fillLinks();
+}
+
+// open: /r/<token>, or a saved report on this phone
+(async function () {
+  const m = location.pathname.match(/^\/r\/([A-Za-z0-9_-]{10,60})$/);
+  let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+  if (m) {
+    token = m[1]; try { localStorage.setItem(KEY, token); } catch (e) {}
+    try { render((await api('/api/report/view?t=' + encodeURIComponent(token))).view); }
+    catch (e) { show('home'); }
+  } else if (saved) {
+    $('mine').href = '/r/' + saved; $('mine').classList.remove('hidden');
+  }
+})();
+</script>
+</body>
+</html>

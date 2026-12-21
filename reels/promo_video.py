@@ -204,7 +204,7 @@ def render_promo(script: dict, platform: str, out: Path, work: Path, link_text: 
     for i, (text, (a, b)) in enumerate(zip(promo.sentences(script)[1:], spans[1:]), start=1):
         cap = caption_card(text, accent=(i == 2))               # the offer stands out
         add(cap, f"cap{i}", 1270 - cap.height // 2, a, b + (0.15 if i < 3 else 0.3))
-    add(end_card(platform, link_text), f"end-{platform}", 0, end_start - 0.15, total + 1)
+    add(end_card(platform, link_text, promo.END_CARD), f"end-{platform}", 0, end_start - 0.15, total + 1)
 
     music = tanpura(work / "tanpura.wav", seconds=max(30.0, total + 2))
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(base)]

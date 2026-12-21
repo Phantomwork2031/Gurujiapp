@@ -122,6 +122,9 @@
   #chips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 10px 2px; flex: none; scrollbar-width: none; }
   #chips::-webkit-scrollbar { display: none; }
   #chips:empty { display: none; }
+  .promo { display: block; flex: none; text-align: center; padding: 8px 10px; font-size: 14.5px; text-decoration: none;
+           background: linear-gradient(90deg, #3b1d0e, #6b3412); color: #ffe7a8; }
+  .promo b { color: #ffd36b; }
   #chips.grid { flex-wrap: wrap; justify-content: center; overflow-x: visible; gap: 6px; }
   #chips.grid .chip { padding: 7px 13px; font-size: 15px; }
   .chip {
@@ -173,6 +176,7 @@
     <a href="/about" role="menuitem">ℹ️ गुरुजी के बारे में</a>
   </div>
 </header>
+<a class="promo" href="/2027?s=chat">✨ आपका 2027 कैसा होगा? <b>अपनी निजी रिपोर्ट देखें →</b></a>
 
 <main id="chat" aria-live="polite">
   <div class="day">आज</div>

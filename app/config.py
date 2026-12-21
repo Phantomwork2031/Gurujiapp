@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     # --- Membership ----------------------------------------------------------
     free_questions: int = 1               # astrology answers before membership is needed
     membership_price: int = 299           # ₹ for 30 days of chat
+    report_price: int = 299               # ₹ for the personal yearly report
+    report_year: int = 2027
 
     # --- UPI payments (Stage 4) — your personal UPI ID, verified manually ----
     upi_id: str | None = None             # e.g. yourname@okaxis

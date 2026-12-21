@@ -55,6 +55,9 @@ class _UserLocks:
 
 
 # =========================================================================== memory
+ORDER_UPDATABLE = {"status", "utr", "claimed_at", "decided_at", "report", "report_status", "report_at"}
+
+
 class MemoryStore:
     def __init__(self):
         self.users: dict[int, dict] = {}
@@ -71,6 +74,8 @@ class MemoryStore:
         self.reel_seq = 0
         self.reel_blobs: dict[int, bytes] = {}
         self.clicks: dict = {}
+        self.order_rows: list[dict] = []
+        self._oids = itertools.count(1)
         self.locks = _UserLocks()
         self._lock = threading.Lock()
 
@@ -196,7 +201,8 @@ class MemoryStore:
         return out
 
     def open_amounts_since(self, since: datetime) -> set[int]:
-        return {p["amount_paise"] for p in self.pays if p["status"] in ("pending", "claimed") and p["created_at"] >= since}
+        rows = self.pays + self.order_rows
+        return {p["amount_paise"] for p in rows if p["status"] in ("pending", "claimed") and p["created_at"] >= since}
 
     # ---- reels (Stage 6)
     def reel_save(self, row: dict) -> dict:
@@ -280,6 +286,36 @@ class MemoryStore:
                     src = (self.users.get(p["user_id"]) or {}).get("source") or "direct"
                     out[d]["paid"][src] = out[d]["paid"].get(src, 0) + 1
         return [{"day": d, **v} for d, v in sorted(out.items(), reverse=True)]
+
+    # ---- paid products (the yearly report)
+    def order_create(self, row: dict) -> dict:
+        with self._lock:
+            o = {"id": next(self._oids), "product": "year2027", "status": "pending", "utr": None, "source": None,
+                 "preview": {}, "report": None, "report_status": "none", "created_at": now(), "claimed_at": None,
+                 "decided_at": None, "report_at": None, "birth_time": None, "lat": None, "lon": None, "tz": None}
+            o.update(row)
+            self.order_rows.append(o)
+            return dict(o)
+
+    def order(self, order_id: int) -> dict | None:
+        return next((dict(o) for o in self.order_rows if o["id"] == order_id), None)
+
+    def order_by_token(self, token_hash: str) -> dict | None:
+        return next((dict(o) for o in self.order_rows if o["token_hash"] == token_hash), None)
+
+    def order_update(self, order_id: int, **fields) -> None:
+        for o in self.order_rows:
+            if o["id"] == order_id:
+                o.update({k: v for k, v in fields.items() if k in ORDER_UPDATABLE})
+
+    def orders(self, statuses: tuple = (), limit: int = 100) -> list[dict]:
+        rows = [dict(o) for o in self.order_rows if not statuses or o["status"] in statuses]
+        return sorted(rows, key=lambda o: o["id"], reverse=True)[:limit]
+
+    def orders_summary(self) -> dict:
+        paid = [o for o in self.order_rows if o["status"] == "approved"]
+        return {"sold": len(paid), "revenue_paise": sum(o["amount_paise"] for o in paid),
+                "waiting": sum(1 for o in self.order_rows if o["status"] == "claimed")}
 
     FUNNEL_STEPS = ("opened", "typed", "rashifal", "named", "birth", "reading", "asked", "pay_card", "paid")
 
@@ -525,8 +561,9 @@ class PgStore:
         return self._all(sql, (*params, limit))
 
     def open_amounts_since(self, since: datetime) -> set[int]:
-        rows = self._all("""select amount_paise from payments
-                            where status in ('pending', 'claimed') and created_at >= %s""", (since,))
+        rows = self._all("""select amount_paise from payments where status in ('pending', 'claimed') and created_at >= %s
+                            union select amount_paise from orders
+                            where status in ('pending', 'claimed') and created_at >= %s""", (since, since))
         return {r["amount_paise"] for r in rows}
 
     # ---- reels (Stage 6)
@@ -618,6 +655,42 @@ class PgStore:
         return [{"day": d, **v} for d, v in sorted(out.items(), reverse=True)]
 
     # ---- settings
+
+    # ---- paid products (the yearly report)
+    def order_create(self, row: dict) -> dict:
+        from psycopg.types.json import Jsonb
+        cols = ["token_hash", "product", "name", "dob", "birth_time", "place", "lat", "lon", "tz", "amount_paise",
+                "source", "preview"]
+        vals = [Jsonb(row[c]) if c == "preview" else row.get(c) for c in cols]
+        if vals[1] is None:
+            vals[1] = "year2027"
+        return self._one(f"insert into orders ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))}) returning *",
+                         tuple(vals))
+
+    def order(self, order_id: int) -> dict | None:
+        return self._one("select * from orders where id = %s", (order_id,))
+
+    def order_by_token(self, token_hash: str) -> dict | None:
+        return self._one("select * from orders where token_hash = %s", (token_hash,))
+
+    def order_update(self, order_id: int, **fields) -> None:
+        from psycopg.types.json import Jsonb
+        cols = [c for c in fields if c in ORDER_UPDATABLE]
+        if cols:
+            vals = [Jsonb(fields[c]) if c == "report" and fields[c] is not None else fields[c] for c in cols]
+            self._run(f"update orders set {', '.join(f'{c} = %s' for c in cols)} where id = %s", (*vals, order_id))
+
+    def orders(self, statuses: tuple = (), limit: int = 100) -> list[dict]:
+        if statuses:
+            return self._all("select * from orders where status = any(%s) order by id desc limit %s",
+                             (list(statuses), limit))
+        return self._all("select * from orders order by id desc limit %s", (limit,))
+
+    def orders_summary(self) -> dict:
+        r = self._one("""select count(*) filter (where status = 'approved') as sold,
+                                coalesce(sum(amount_paise) filter (where status = 'approved'), 0) as revenue_paise,
+                                count(*) filter (where status = 'claimed') as waiting from orders""")
+        return {k: int((r or {}).get(k) or 0) for k in ("sold", "revenue_paise", "waiting")}
 
     def funnel(self, days: int = 7) -> dict:
         start = now().astimezone(IST).date() - timedelta(days=days - 1)

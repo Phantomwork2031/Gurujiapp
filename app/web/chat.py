@@ -78,7 +78,7 @@ BOT_UA = re.compile(r"bot|crawl|spider|facebookexternalhit|facebookcatalog|meta-
                     r"telegram|preview|slurp|curl|wget|python|headless", re.IGNORECASE)
 
 
-def _count_and_open(request: Request, source: str) -> RedirectResponse:
+def _count_and_open(request: Request, source: str, to: str = "/") -> RedirectResponse:
     source = source.lower()
     if not SOURCE_RX.match(source):
         source = "other"
@@ -91,7 +91,7 @@ def _count_and_open(request: Request, source: str) -> RedirectResponse:
             svc.store.count_click(datetime.now(ZoneInfo("Asia/Kolkata")).date(), source)
         except Exception:  # noqa: BLE001 — never block someone over a counter
             pass
-    return RedirectResponse(f"/?s={source}", status_code=302, headers={"Cache-Control": "no-store"})
+    return RedirectResponse(f"{to}?s={source}", status_code=302, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/fb", include_in_schema=False)

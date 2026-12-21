@@ -30,6 +30,12 @@ from app.kundli.constants import (
 FLAGS = swe.FLG_MOSEPH | swe.FLG_SIDEREAL | swe.FLG_SPEED
 swe.set_sid_mode(swe.SIDM_LAHIRI)
 
+
+def _lahiri() -> None:
+    """The Swiss Ephemeris keeps its settings per thread. The website calculates in worker threads,
+    where the ayanamsa would silently fall back to Fagan-Bradley (~0.9° off) — so set it every time."""
+    swe.set_sid_mode(swe.SIDM_LAHIRI)
+
 NOON = time(12, 0)
 
 
@@ -148,12 +154,14 @@ class Chart:
 
 
 def _julian_day(utc: datetime) -> float:
+    _lahiri()
     hours = utc.hour + utc.minute / 60 + utc.second / 3600
     return swe.julday(utc.year, utc.month, utc.day, hours, swe.GREG_CAL)
 
 
 def _planet_longitudes(jd: float) -> dict[str, tuple[float, float]]:
     """{name: (sidereal longitude, speed)} for the 9 grahas."""
+    _lahiri()
     out = {}
     for name, pid in PLANETS.items():
         xx, _ = swe.calc_ut(jd, pid, FLAGS)
@@ -164,6 +172,7 @@ def _planet_longitudes(jd: float) -> dict[str, tuple[float, float]]:
 
 
 def _ascendant(jd: float, lat: float, lon: float) -> float:
+    _lahiri()
     _, ascmc = swe.houses_ex(jd, lat, lon, b"W", FLAGS)
     return ascmc[0] % 360
 

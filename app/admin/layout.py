@@ -71,6 +71,10 @@ def badge_counts(store) -> dict:
     """Little red numbers on the tab bar: payments to check and open alerts."""
     try:
         claimed = len(store.payments(statuses=("claimed",)))
+        try:
+            claimed += len(store.orders(("claimed",)))
+        except Exception:  # noqa: BLE001
+            pass
         alerts = sum(1 for a in store.alerts() if a["kind"] != "payment")
     except Exception:  # noqa: BLE001 — never break a page over a badge
         return {}

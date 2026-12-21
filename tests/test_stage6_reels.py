@@ -330,7 +330,11 @@ def test_voice_command_remakes_only_bad_clips(tmp_path, monkeypatch, capsys):
     from reels.render import ENDINGS
     assert made == [(ENDINGS["facebook"]["voice"], "voice-v2-facebook.wav", "Charon"),          # too long: remade
                     (PROMO["facebook"], "voice-host-v1-facebook.wav", "Kore"),                  # missing: made
-                    (PROMO["instagram"], "voice-host-v1-instagram.wav", "Kore")]
+                    (PROMO["instagram"], "voice-host-v1-instagram.wav", "Kore"),
+                    (PROMO["facebook"], "voice-host-r27-facebook.wav", "Kore"),
+                    (PROMO["instagram"], "voice-host-r27-instagram.wav", "Kore"),
+                    (PROMO["facebook"], "voice-guruji-r27-facebook.wav", "Charon"),
+                    (PROMO["instagram"], "voice-guruji-r27-instagram.wav", "Charon")]
     assert capsys.readouterr().out.strip().splitlines()[0].endswith("voice-v2-facebook.wav")
 
 

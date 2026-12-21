@@ -268,3 +268,12 @@ reels workflows; a GitHub Actions variable `PUBLIC_LINK` overrides it). The old
 `ai-guruji-us.onrender.com` address keeps working too.
 To connect the domain: Render → the service → Settings → Custom Domains → add `gurujiastro.org`
 (Render adds `www` too), then at the domain seller set the DNS records Render shows and click Verify.
+
+## The ₹299 yearly report shop (gurujiastro.org/2027)
+- Buyers fill name + birth details → see their 3 golden months free → pay the exact UPI amount
+  (e.g. ₹299.37) → tap "मैंने पैसे भेज दिए".
+- You: admin → Payments → "📜 2027 reports" → check that exact amount reached your bank → Approve.
+- The report is written straight away (maths by code, words by AI with safety checks and ready-made
+  fallbacks) and opens on the buyer's own secret link /r/… — they can save it as PDF.
+- Price and year: `REPORT_PRICE` / `REPORT_YEAR` on Render (defaults 299 / 2027).
+- The 2 daily promo reels now sell this report (links: …/2027/fb, Instagram bio).

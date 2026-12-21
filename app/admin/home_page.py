@@ -132,6 +132,12 @@ def build_home(svc) -> str:
         cls = "todo red" if stale else "todo hot"
         extra = f" ({len(stale)} waiting over 2 hours)" if stale else ""
         todo.append(f'<a class="{cls}" href="/admin/payments">💰 Payments to check{extra}<b>{len(claimed)}</b></a>')
+    try:
+        shop = store.orders_summary()
+    except Exception:  # noqa: BLE001
+        shop = {"sold": 0, "revenue_paise": 0, "waiting": 0}
+    if shop["waiting"]:
+        todo.append(f'<a class="todo hot" href="/admin/payments">📜 2027 report payments to check<b>{shop["waiting"]}</b></a>')
     if other_alerts:
         todo.append(f'<a class="todo hot" href="/admin/alerts">⚠️ Alerts to review<b>{len(other_alerts)}</b></a>')
     if s["paused_chats"]:
@@ -163,6 +169,11 @@ def build_home(svc) -> str:
     parts.append(tiles("TODAY", 1))
     parts.append(tiles("LAST 7 DAYS", 7))
     parts.append(tiles("LAST 30 DAYS", 30))
+    parts.append('<div class="sec">2027 REPORTS</div><div class="tiles">'
+                 f'<div class="tile"><div class="n">{_num(shop["sold"])}</div><div class="l">📜 Reports sold</div></div>'
+                 f'<div class="tile"><div class="n">{rupees_text(shop["revenue_paise"])}</div><div class="l">From reports</div></div>'
+                 '<div class="tile"><div class="n"><a href="/2027" target="_blank">Open →</a></div><div class="l">The shop page</div></div>'
+                 '</div>')
     parts.append('<div class="sec">ALL TIME</div><div class="tiles">'
                  f'<div class="tile"><div class="n">{_num(s["users_total"])}</div><div class="l">All people</div></div>'
                  f'<div class="tile"><div class="n">{_num(s["members_active"])}</div><div class="l">⭐ Active members</div></div>'

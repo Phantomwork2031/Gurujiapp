@@ -57,12 +57,14 @@ def ending_voices() -> dict[str, tuple[str, str]]:
     out = {f"voice-v2-{platform}.wav": (e["voice"], VOICE_NAME) for platform, e in ENDINGS.items()}
     out.update({f"voice-host-v1-{platform}.wav": (text, PRESENTERS["host"].voice)
                 for platform, text in PROMO_ENDINGS.items()})
+    for who, p in PRESENTERS.items():                    # the report promos' own endings
+        out.update({f"voice-{who}-r27-{platform}.wav": (text, p.voice) for platform, text in PROMO_ENDINGS.items()})
     return out
 
 
 def ending_file(folder: Path, who: str, platform: str) -> Path:
-    """Guruji's promo uses Guruji's usual ending; the host's uses her own voice."""
-    return folder / (f"voice-host-v1-{platform}.wav" if who == "host" else f"voice-v2-{platform}.wav")
+    """The promo's spoken ending, in that presenter's own voice ("…for your personal report, tap the link")."""
+    return folder / f"voice-{who}-r27-{platform}.wav"
 
 
 def cmd_voice(args) -> int:
@@ -231,7 +233,7 @@ def cmd_promo(args) -> int:
         files = {}
         for pl in PLATFORMS:
             name = f"promo-{who}-{pl}.mp4"
-            promo_video.render_promo(script, pl, out / name, work / who, label, base, tl, body,
+            promo_video.render_promo(script, pl, out / name, work / who, label + promo.PRODUCT_PATH, base, tl, body,
                                      endings[pl] if endings[pl].exists() else None)
             files[pl] = name
         promo_video.thumbnail(out / files["facebook"], out / f"promo-{who}.jpg")
@@ -239,8 +241,8 @@ def cmd_promo(args) -> int:
         post_at = datetime.combine(day, time(int(p.post_hour), round(p.post_hour % 1 * 60)), tzinfo=IST)
         rows.append({"day": day.isoformat(), "rashi": p.slot, "name_hi": p.label, "text": text,
                      "source": script["source"] + ("+stock" if clips else ""), "colour": None, "number": None,
-                     "caption_fb": promo.caption(script, f"{link}/fb", "facebook", credit),
-                     "caption_ig": promo.caption(script, f"{link}/ig", "instagram", credit),
+                     "caption_fb": promo.caption(script, link, "facebook", credit),
+                     "caption_ig": promo.caption(script, link, "instagram", credit),
                      "file_fb": files["facebook"], "file_ig": files["instagram"],
                      "voice": bool(body), "clips": len(clips),
                      "post_at": post_at.astimezone(timezone.utc).isoformat()})

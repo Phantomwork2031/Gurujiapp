@@ -25,14 +25,14 @@ QUERIES = {
     "host": {
         "lead": ["indian woman saree", "indian woman praying", "woman lighting diya",
                  "indian woman traditional", "woman in saree", "indian woman smiling"],
-        "more": ["diya lamp", "hindu temple", "night sky stars", "candles prayer", "marigold flowers",
-                 "woman looking at sky", "indian woman thinking", "sunrise sky", "incense smoke",
-                 "moon night"],
+        "more": ["diya lamp", "night sky stars", "sparklers night", "woman looking at sky", "sunrise sky",
+                 "indian woman happy", "lanterns night", "golden hour woman", "fireworks night", "moon night",
+                 "candles prayer", "marigold flowers"],
     },
     "guruji": {
         "lead": ["diya flame", "hindu temple aarti", "varanasi ganga aarti", "temple bells", "aarti"],
-        "more": ["rudraksha", "incense smoke", "night sky stars", "moon night", "hindu temple", "prayer beads",
-                 "candles prayer", "sunrise sky", "lotus flower", "varanasi ghat", "meditation sunrise"],
+        "more": ["night sky stars", "milky way", "moon night", "sunrise sky", "fireworks night", "lanterns night",
+                 "incense smoke", "prayer beads", "lotus flower", "varanasi ghat", "candles prayer", "hindu temple"],
     },
 }
 

@@ -1,18 +1,19 @@
 """
-Daily promo reels — 2 a day, made fully automatically (no manual step):
+Daily promo reels — 2 a day, made fully automatically — selling the personal yearly
+report (₹299, gurujiastro.org/2027):
 
-  host   (12:30 PM)  a woman's voice, opening on stock footage of a woman in Indian dress
+  host   (12:30 PM)  a warm woman's voice, opening on stock footage of a woman in Indian dress
   guruji (7:30 PM)   Guruji's voice, over temple / diya / night-sky footage
 
-Each script follows a classic short-ad structure, in simple Hindi:
-  1. HOOK   — stops the scroll in 2 seconds (a relatable feeling, a question, a surprising truth)
-  2. DREAM  — what they hope for: peace of mind, the right job, the right partner, clarity
-  3. OFFER  — what Guruji really gives (written by code, so it's always true): free first reading,
-              no app or sign-up, any time of day
-  4. NOW    — honest urgency tied to today's real date/sky ("आज चंद्रमा…", "साल ख़त्म होने से पहले")
+Each script is a short ad in simple Hindi:
+  1. HOOK   — stops the scroll in 2 seconds: a dream, a question about their own year
+  2. DREAM  — what they hope for in the new year and how the kundli shows the right time
+  3. OFFER  — written by code so it's always true: their own report, 12 months, lucky dates,
+              3 golden months free to see first, ₹299
+  4. NOW    — honest timing (the new year is starting) — never fake scarcity
   5. CTA    — the spoken "link in the comments / profile" ending
 
-Never fear, fake scarcity ("only 10 slots"), fake numbers ("1 lakh log"), fake reviews,
+Never fear, fake scarcity ("only 10 left"), fake numbers ("1 lakh log"), fake reviews,
 guarantees, health/legal/money promises or flirting — checked by code before anything is used.
 The footage comes from Pexels (reels/stock.py); reels/promo_video.py renders the video.
 """
@@ -54,78 +55,87 @@ PRESENTERS = {
         voice="Charon"),
 }
 
+PRODUCT_PATH = "/2027"
+PRICE = 299
+
 # The spoken call to action at the end (made once per voice, then reused).
 ENDINGS = {
-    "facebook": "गुरुजी से बात करने के लिए, कमेंट में लिंक पर क्लिक करें।",
-    "instagram": "गुरुजी से बात करने के लिए, प्रोफ़ाइल में लिंक पर क्लिक करें।",
+    "facebook": "अपनी निजी रिपोर्ट के लिए, कमेंट में दिए लिंक पर क्लिक करें।",
+    "instagram": "अपनी निजी रिपोर्ट के लिए, प्रोफ़ाइल में दिए लिंक पर क्लिक करें।",
 }
+END_CARD = ("अपना 2027", "जानिए", f"निजी वर्षफल रिपोर्ट · ₹{PRICE}")
 
 # The offer — always true, chosen by code (never invented by the AI).
 OFFERS = {
     "host": [
-        "बस अपनी जन्म तारीख बताइए, गुरुजी आपकी कुंडली देखकर आपका स्वभाव बताएँगे, बिल्कुल फ्री।",
-        "न कोई ऐप, न साइन-अप, सीधे गुरुजी से अपनी कुंडली पर बात कीजिए, पहली रीडिंग फ्री।",
-        "दिन हो या रात, गुरुजी आपकी बात सुनते हैं, और पहली रीडिंग बिल्कुल फ्री है।",
+        f"आपकी जन्म तारीख से बनी आपकी निजी 2027 रिपोर्ट, हर महीने का हाल और आपकी शुभ तारीखें, सिर्फ़ ₹{PRICE} में।",
+        f"अपने तीन सुनहरे महीने पहले मुफ़्त में देखिए, और पूरी रिपोर्ट सिर्फ़ ₹{PRICE} में।",
+        f"बारह महीने, शुभ तारीखें, काम, पैसा, रिश्ते और मन, सब आपकी अपनी कुंडली से, सिर्फ़ ₹{PRICE} में।",
     ],
     "guruji": [
-        "बस अपनी जन्म तारीख बताइए, मैं आपकी कुंडली देखकर आपका स्वभाव बताऊँगा, बिल्कुल फ्री।",
-        "न कोई ऐप, न साइन-अप, सीधे मुझसे अपनी कुंडली पर बात कीजिए, पहली रीडिंग फ्री।",
-        "दिन हो या रात, मैं आपकी बात सुनता हूँ, और पहली रीडिंग बिल्कुल फ्री है।",
+        f"आपकी जन्म तारीख से मैं आपका पूरा 2027 लिखकर दूँगा, हर महीने का हाल और शुभ तारीखें, सिर्फ़ ₹{PRICE} में।",
+        f"अपने तीन सुनहरे महीने पहले मुफ़्त में देखिए, और पूरी रिपोर्ट सिर्फ़ ₹{PRICE} में।",
+        f"बारह महीने, आपकी शुभ तारीखें, काम, पैसा, रिश्ते और मन, सिर्फ़ ₹{PRICE} में।",
     ],
 }
 
-# Hook angles. Each day each presenter gets a different one.
-# (key, instruction for the AI, ready-made safe example: hook, dream, now)
+# Hook angles for the yearly report. Each day each presenter gets a different one.
+# (key, instruction for the AI, ready-made safe example: hook, dream, now)   {when} = honest timing
 FORMATS = [
-    ("hidden_feelings", "A feeling they hide from everyone (Moon sign), then what their heart really wants",
-     ("सबके सामने मुस्कुराते हैं, पर मन की बात किसी से नहीं कहते?",
-      "आपकी चंद्र राशि बताती है कि आपका मन सच में क्या चाहता है।",
-      "आज चंद्रमा {moon} राशि में है, मन समझने का अच्छा दिन।")),
-    ("dream_life", "Their dreams — own home, good job, the right partner — and what the stars point towards",
-     ("अपना घर, अच्छी नौकरी, सही जीवनसाथी, आपका सपना क्या है?",
-      "आपकी कुंडली बताती है कि आपकी असली ताक़त कहाँ है, और किस दिशा में मेहनत रंग लाएगी।",
-      "आज {weekday} है, नई शुरुआत की सोच के लिए अच्छा दिन।")),
-    ("year_ahead", "The coming year — what kind of year it could be for them (positive, no predictions of events)",
-     ("आने वाला साल आपके लिए कैसा रहेगा?",
-      "नई शुरुआत का अच्छा समय कौन सा है, कुंडली इसका इशारा देती है।",
-      "साल बदलने से पहले, एक बार अपनी कुंडली ज़रूर देख लीजिए।")),
-    ("career", "Career confusion — change jobs or stay? The 10th house of the kundli",
-     ("नौकरी बदलें या रुकें, यही सोचते रहते हैं?",
-      "कुंडली का दसवाँ घर आपके काम और आपकी असली ताक़त के बारे में बहुत कुछ कहता है।",
-      "आज ही जानिए, फ़ैसला लेने से पहले।")),
-    ("marriage", "Marriage talks in the family — what the 7th house says about relationships (no promises)",
-     ("घर में शादी की बात चल रही है?",
-      "कुंडली का सातवाँ घर बताता है कि रिश्तों में आपकी असली ताक़त क्या है।",
-      "बात आगे बढ़ने से पहले, एक बार अपनी कुंडली देख लीजिए।")),
-    ("late_night", "Thoughts that keep them awake at night; Guruji is there any time",
-     ("रात को नींद नहीं आती, मन में सवाल घूमते रहते हैं?",
-      "कभी-कभी बस किसी से बात करने से मन हल्का हो जाता है, और रास्ता साफ़ दिखने लगता है।",
-      "आज रात ही अपने मन का सवाल पूछिए।")),
-    ("three_rashis", "Name 3 rashis the Moon supports today (from the facts) — 'is yours one of them?'",
-     ("आज चंद्रमा इन राशियों का साथ दे रहा है, {good}।",
-      "क्या आपकी राशि भी इनमें है? और आपकी कुंडली में आज कौन सा ग्रह आपके साथ है?",
-      "यह बात आज के दिन की है, आज ही जानिए।")),
-    ("nakshatra", "Their birth nakshatra reveals their true nature",
-     ("आप किस नक्षत्र में पैदा हुए, क्या आप जानते हैं?",
-      "जन्म का नक्षत्र आपका असली स्वभाव बताता है, जो शायद आप भी पूरी तरह नहीं जानते।",
-      "आज {nakshatra} नक्षत्र है, अपना नक्षत्र जानने का अच्छा दिन।")),
-    ("mulank", "Numerology mulank from the birth date — the nature of their number",
-     ("आपकी जन्म तारीख का अंक, आपके बारे में बहुत कुछ कहता है।",
-      "मूलांक बताता है कि आप फ़ैसले कैसे लेते हैं, और किस काम में आप सबसे आगे निकलते हैं।",
-      "आज ही अपना मूलांक और अपनी कुंडली देखिए।")),
-    ("myth", "Calm a common astrology fear (Sade Sati, Mangal) — understand it, don't fear it",
-     ("साढ़े साती के नाम से डर लगता है?",
-      "ग्रह डराने के लिए नहीं, समझाने के लिए होते हैं, हर समय कुछ अच्छा सिखाता है।",
-      "डरिए मत, आज ही समझिए कि आपकी कुंडली क्या कहती है।")),
-    ("private", "Hesitant to share their problems with anyone? Talking to Guruji is private",
-     ("अपनी बात किसी से कहने में झिझक होती है?",
-      "गुरुजी से बात पूरी तरह निजी है, बस आप और आपकी कुंडली।",
-      "मन की बात मन में मत रखिए, आज ही पूछिए।")),
-    ("strength", "Their biggest hidden strength according to the kundli",
-     ("आपकी सबसे बड़ी ताक़त क्या है, आप जानते हैं?",
-      "हर कुंडली में एक ऐसी ताक़त छुपी होती है, जो सही समय पर सब बदल देती है।",
-      "आज {weekday} है, अपनी ताक़त जानने का अच्छा दिन।")),
+    ("golden_months", "Imagine knowing in advance which month of 2027 is YOURS — the right time for every big step",
+     ("सोचिए, अगर पहले से पता हो कि 2027 का कौन सा महीना आपका है।",
+      "तो नौकरी, घर या रिश्ता, हर बड़ा क़दम आप सही समय पर उठा सकते हैं।",
+      "{when}, अपने सुनहरे महीने जान लीजिए।")),
+    ("your_year", "However 2026 went, 2027 can be their year — they just need to know when the stars support them",
+     ("2026 जैसा भी गया, 2027 आपका साल बन सकता है।",
+      "बस यह जानना ज़रूरी है कि सितारे आपका साथ कब देंगे।",
+      "{when}, अपना 2027 देख लीजिए।")),
+    ("three_months", "Which are THEIR 3 golden months of 2027? The kundli points to them",
+     ("आपके 2027 के तीन सबसे सुनहरे महीने कौन से हैं?",
+      "आपकी कुंडली इनकी तरफ़ इशारा करती है, और ये आप मुफ़्त में देख सकते हैं।",
+      "{when}, एक बार देख लीजिए।")),
+    ("dream_home", "Their dream for 2027 (own home, car, recognition) — every dream has its right time",
+     ("अपना घर, अपनी गाड़ी, अपनी पहचान, 2027 में आपका सपना क्या है?",
+      "हर सपने का एक सही समय होता है, आपकी कुंडली बताती है वह कब है।",
+      "{when}, अपना समय जान लीजिए।")),
+    ("lucky_dates", "Imagine having their own lucky dates for the whole year on their phone",
+     ("सोचिए, आपके फ़ोन में पूरे साल की आपकी अपनी शुभ तारीखें हों।",
+      "इंटरव्यू, नई शुरुआत, ज़रूरी बातचीत, हर काम के लिए सही दिन।",
+      "{when}, अपनी तारीखें देख लीजिए।")),
+    ("love", "Their best time for love and relationships in 2027 (no promises of marriage)",
+     ("2027 में रिश्तों के लिए आपका सबसे अच्छा समय कब है?",
+      "दिल की बात कहने का सही महीना, आपकी कुंडली में छुपा है।",
+      "{when}, अपना महीना जान लीजिए।")),
+    ("career", "Job change or promotion — which month of 2027 is golden for their work",
+     ("नौकरी बदलनी है, या आगे बढ़ना है?",
+      "2027 का कौन सा महीना आपके काम के लिए सुनहरा है, यह आपकी कुंडली बताती है।",
+      "{when}, अपनी योजना बना लीजिए।")),
+    ("year_question", "The one question everyone has at the turn of the year: what will next year bring me?",
+     ("साल बदलने वाला है, और मन में एक ही सवाल है।",
+      "नया साल मेरे लिए क्या लेकर आएगा? जवाब आपकी अपनी कुंडली में है।",
+      "{when}, अपना जवाब देख लीजिए।")),
+    ("whole_year", "Their whole 2027 in one place, with their name — 12 months, their own good days",
+     ("आपका पूरा 2027, आपके नाम से, एक ही जगह।",
+      "बारह महीने, हर महीने का हाल, और आपके अपने शुभ दिन।",
+      "{when}, अपनी रिपोर्ट बनवाइए।")),
+    ("rhythm", "Every year has months to run and months to rest — know which is which for you",
+     ("हर साल में कुछ महीने दौड़ने के होते हैं, और कुछ रुकने के।",
+      "जानिए 2027 में आपके लिए कौन सा महीना कौन सा है।",
+      "{when}, अपना साल समझ लीजिए।")),
+    ("new_start", "New year, new start — but from which month? The kundli shows their best start",
+     ("नया साल, नई शुरुआत, पर किस महीने से?",
+      "आपकी कुंडली बताती है कि नई शुरुआत के लिए आपका सबसे अच्छा समय कब है।",
+      "{when}, अपना महीना जान लीजिए।")),
+    ("gift", "A gift for parents: their own 2027 report from their birth date — a loving new-year gift",
+     ("माँ-पापा का 2027 कैसा रहेगा?",
+      "उनकी जन्म तारीख से उनकी अपनी रिपोर्ट बनवाइए, नए साल का सबसे प्यारा तोहफ़ा।",
+      "{when}, अपनों को कुछ अनोखा दीजिए।")),
+    ("effort", "Which month of 2027 will their hard work start to show — plan work and money wisely",
+     ("2027 में मेहनत का फल किस महीने दिखेगा?",
+      "आपके सुनहरे महीने, काम और पैसों की सही योजना बनाने में मदद करते हैं।",
+      "{when}, अपने महीने देख लीजिए।")),
 ]
+TURN_OF_YEAR_ONLY = {"year_question", "gift"}       # only around the new year (Nov 15 – Jan 20)
 
 # Fear, health, legal, money promises, fake proof, pressure, flirting.
 PROMO_BANNED = re.compile(
@@ -163,34 +173,48 @@ def facts_for(d: Day) -> str:
             f"{d.nakshatra_hi} नक्षत्र। आज चंद्रमा इन राशियों के लिए अच्छा: {', '.join(good)}।")
 
 
+def when(day: date) -> str:
+    """Honest timing words for 'now' lines."""
+    if day < date(2027, 1, 1):
+        return "नया साल शुरू होने से पहले"
+    if day.month == 1:
+        return "नए साल की शुरुआत में ही"
+    return "आज ही"
+
+
 def _fill(text: str, d: Day) -> str:
     good = [r.name_hi for r in d.rashis if r.tone == "good"][:3]
     return text.format(moon=d.moon_rashi_hi, weekday=d.weekday_hi, nakshatra=d.nakshatra_hi,
-                       good=", ".join(good) or "मेष, सिंह, धनु")
+                       good=", ".join(good) or "मेष, सिंह, धनु", when=when(d.day))
 
 
-SYSTEM = """You write short Hindi ad scripts for Instagram/Facebook reels for "Guruji", a Vedic astrology
-chat service in India (people chat with Guruji on a website about their kundli). The reel must STOP THE SCROLL
-in 2 seconds, make the viewer feel understood, make them dream a little, and want to talk to Guruji today.
+SYSTEM = """You write short Hindi ad scripts for Instagram/Facebook reels for "Guruji", a Vedic astrology service
+in India. The product: a PERSONAL 2027 YEARLY REPORT (वर्षफल) made from the buyer's own birth details — all 12 months,
+their 3 golden months (which anyone can see free first), their lucky dates for every month, work, money, relationships
+and peace of mind, their lucky colour, number and mantra. The reel must STOP THE SCROLL in 2 seconds, make the viewer
+DREAM about their own new year, and want to see their own 2027 right now.
 
 Write three spoken lines, in simple everyday Hindi in Devanagari script (no English words, no Roman letters):
-- "hook": max 12 words. A relatable feeling, a direct question, or a surprising truth. No greetings.
-- "dream": max 15 words. What they truly hope for (peace of mind, the right job, the right partner, clarity
-  about themselves) and how the kundli helps them understand it. Warm and hopeful.
-- "now": max 10 words. Honest urgency tied to TODAY (today's weekday, Moon or nakshatra from the facts, or the
-  year ending) — e.g. "आज चंद्रमा कर्क राशि में है, मन की बात समझने का अच्छा दिन।"
-An offer line and the "link in the comments" line are added by us after your lines — don't write them.
+- "hook": max 12 words. Dreamy and personal: "सोचिए…", a direct question about THEIR 2027, or a surprising truth.
+  No greetings.
+- "dream": max 15 words. What they long for in the new year (own home, the right job, love, peace, recognition) and
+  how their kundli shows the right time for it. Warm, hopeful, vivid.
+- "now": max 10 words. Honest timing only — the new year is starting (use the words given) — e.g.
+  "नया साल शुरू होने से पहले, अपने सुनहरे महीने जान लीजिए।"
+An offer line (price etc.) and the "link in the comments" line are added by us after your lines — don't write them,
+and don't mention the price.
 
 NEVER: fear (bad times, dosh, curse, Sade Sati as a threat), death, illness, accidents, court cases, pregnancy,
-money or lottery promises, "100%", guarantees, miracles, fake numbers ("लाखों लोग"), fake reviews or customer
-stories, fake scarcity ("सीमित", "आखिरी मौका", "सिर्फ आज"), pressure ("वरना", "पछताएँगे"), anything flirty or
-about looks, the word AI, hashtags, links or emojis.
-Also write "caption": 1–2 short, catchy Hindi lines for the post caption (no link, no hashtags).
+money or lottery promises, "100%", guarantees ("ज़रूर होगा"), miracles, fake numbers ("लाखों लोग"), fake reviews or
+customer stories, fake scarcity ("सीमित", "आखिरी मौका", "सिर्फ आज"), pressure ("वरना", "पछताएँगे"), anything flirty
+or about looks, the word AI, hashtags, links or emojis.
+Also write "caption": 1–2 short, dreamy Hindi lines for the post caption (no link, no hashtags, no price).
 Return ONLY JSON: {"hook": "...", "dream": "...", "now": "...", "caption": "..."}"""
 
 
 def pick_format(day: date, who: str) -> tuple[str, str, tuple[str, str, str]]:
-    options = [f for f in FORMATS if f[0] != "year_ahead" or day.month in (11, 12, 1)]
+    turn_of_year = (day.month == 11 and day.day >= 15) or day.month == 12 or (day.month == 1 and day.day <= 20)
+    options = [f for f in FORMATS if f[0] not in TURN_OF_YEAR_ONLY or turn_of_year]
     i = (day.toordinal() * 2 + (0 if who == "host" else 5)) % len(options)
     return options[i]
 
@@ -209,7 +233,8 @@ def write_script(d: Day, who: str, router=None, attempts: int = 2) -> dict:
         messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": (
             f"Speaker: {p.persona}\nAngle: {fmt_how}\nExample of the style (don't copy it): "
             f"{json.dumps(ex, ensure_ascii=False)}\nToday's astrology facts: {facts_for(d)}\n"
-            f"The offer line we add after yours: {offer}\nWrite today's reel.")}]
+            f"Timing words to use in \"now\": {when(d.day)}\nThe offer line we add after yours: {offer}\n"
+            "Write today's reel.")}]
         for _ in range(attempts):
             try:
                 res = router.chat(messages, max_tokens=500, temperature=0.9, json_mode=True)
@@ -240,15 +265,26 @@ def sentences(script: dict) -> list[str]:
     return [script["hook"], script["dream"], script["offer"], script["now"]]
 
 
+SAY = {f"₹{PRICE}": "दो सौ निन्यानवे रुपये", "2027": "दो हज़ार सत्ताईस", "2026": "दो हज़ार छब्बीस"}
+
+
+def say(text: str) -> str:
+    """Numbers written the way they should be heard (the voice reads Hindi words best)."""
+    for k, v in SAY.items():
+        text = text.replace(k, v)
+    return text
+
+
 def spoken(script: dict) -> str:
-    return " ".join(s if s[-1:] in "।?!" else s + "।" for s in sentences(script))
+    return say(" ".join(s if s[-1:] in "।?!" else s + "।" for s in sentences(script)))
 
 
 def caption(script: dict, link: str, platform: str, credit: str = "") -> str:
-    lines = [script["caption"], ""]
-    lines.append(f"🙏 गुरुजी से अपनी कुंडली पर बात करें, पहली रीडिंग फ्री 👉 {link}" if platform == "facebook"
-                 else "🙏 गुरुजी से अपनी कुंडली पर बात करें, पहली रीडिंग फ्री — लिंक प्रोफ़ाइल में ☝️")
-    lines += ["", "#ज्योतिष #कुंडली #राशिफल #astrology #jyotish #kundli #horoscope #guruji"]
+    """`link` is the site address; Facebook gets the counted /2027/fb link, Instagram the bio."""
+    lines = [script["caption"], "", f"✨ अपना 2027 जानिए — आपकी निजी वर्षफल रिपोर्ट, सिर्फ़ ₹{PRICE}",
+             "🌟 अपने 3 सुनहरे महीने पहले मुफ़्त में देखें"]
+    lines.append(f"👉 {link}{PRODUCT_PATH}/fb" if platform == "facebook" else "👉 लिंक प्रोफ़ाइल में ☝️")
+    lines += ["", "#2027 #वर्षफल #राशिफल2027 #ज्योतिष #कुंडली #astrology #horoscope2027 #newyear"]
     if credit:
         lines += ["", credit]
     return "\n".join(lines)

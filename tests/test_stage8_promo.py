@@ -37,9 +37,10 @@ class Router:
 def test_good_script_is_used_with_a_true_offer():
     s = promo.write_script(compute_day(DAY), "host", Router(GOOD))
     assert s["hook"] == GOOD["hook"] and s["source"] == "ai:gemini" and s["who"] == "host"
-    assert s["offer"] in promo.OFFERS["host"] and "फ्री" in s["offer"]
+    assert s["offer"] in promo.OFFERS["host"] and "₹299" in s["offer"]
     assert promo.sentences(s) == [GOOD["hook"], GOOD["dream"], s["offer"], GOOD["now"]]
     assert promo.spoken(s).startswith(GOOD["hook"]) and promo.spoken(s).endswith("दिन।")
+    assert "दो सौ निन्यानवे रुपये" in promo.spoken(s) and "₹" not in promo.spoken(s)   # said in words
 
 
 @pytest.mark.parametrize("bad", [
@@ -76,13 +77,15 @@ def test_every_ready_made_script_is_safe():
             assert not promo.PROMO_BANNED.search(o)
 
 
-def test_formats_vary_and_year_ahead_only_around_new_year():
+def test_formats_vary_and_new_year_angles_only_around_new_year():
     seen = {promo.pick_format(date(2026, 12, d), "host")[0] for d in range(1, 13)}
     assert len(seen) >= 6
     for d in range(1, 30):
         day = date(2026, 12, d)
         assert promo.pick_format(day, "host") != promo.pick_format(day, "guruji")
-    assert all(promo.pick_format(date(2026, 6, d), w)[0] != "year_ahead" for d in range(1, 31) for w in ("host", "guruji"))
+    assert all(promo.pick_format(date(2027, 6, d), w)[0] not in promo.TURN_OF_YEAR_ONLY
+               for d in range(1, 31) for w in ("host", "guruji"))
+    assert promo.when(date(2026, 12, 21)) == "नया साल शुरू होने से पहले" and promo.when(date(2027, 3, 1)) == "आज ही"
 
 
 def test_prompt_has_real_facts_and_rules():
@@ -95,9 +98,9 @@ def test_prompt_has_real_facts_and_rules():
 
 def test_captions_credit_pexels():
     s = promo.write_script(compute_day(DAY), "host", Router(GOOD))
-    fb = promo.caption(s, "https://x.onrender.com/fb", "facebook", "🎥 Videos: Asha / Pexels")
-    ig = promo.caption(s, "https://x.onrender.com/ig", "instagram")
-    assert "https://x.onrender.com/fb" in fb and fb.endswith("🎥 Videos: Asha / Pexels")
+    fb = promo.caption(s, "https://x.org", "facebook", "🎥 Videos: Asha / Pexels")
+    ig = promo.caption(s, "https://x.org", "instagram")
+    assert "https://x.org/2027/fb" in fb and fb.endswith("🎥 Videos: Asha / Pexels") and "₹299" in fb
     assert "http" not in ig and "लिंक प्रोफ़ाइल में" in ig
 
 
@@ -203,10 +206,11 @@ def test_promo_command_makes_both_and_keeps_existing(monkeypatch, tmp_path):
 def test_ending_voices_cover_both_presenters():
     from reels import run
     files = run.ending_voices()
-    assert files["voice-host-v1-facebook.wav"] == (promo.ENDINGS["facebook"], "Kore")
-    assert files["voice-v2-instagram.wav"][1] == "Charon"
-    assert run.ending_file(Path("v"), "guruji", "facebook").name == "voice-v2-facebook.wav"
-    assert run.ending_file(Path("v"), "host", "instagram").name == "voice-host-v1-instagram.wav"
+    assert files["voice-host-r27-facebook.wav"] == (promo.ENDINGS["facebook"], "Kore")
+    assert files["voice-guruji-r27-instagram.wav"] == (promo.ENDINGS["instagram"], "Charon")
+    assert files["voice-v2-instagram.wav"][1] == "Charon"                      # rashifal reels keep theirs
+    assert run.ending_file(Path("v"), "guruji", "facebook").name == "voice-guruji-r27-facebook.wav"
+    assert run.ending_file(Path("v"), "host", "instagram").name == "voice-host-r27-instagram.wav"
 
 
 def test_upload_play_and_post_from_database(monkeypatch):

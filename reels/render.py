@@ -165,13 +165,14 @@ def main_card(day: Day, r: RashiDay) -> Image.Image:
     return img
 
 
-def end_card(platform: str, link_text: str) -> Image.Image:
+def end_card(platform: str, link_text: str,
+             words: tuple[str, str, str] = ("गुरुजी से", "बात करें", "अपनी कुंडली पर निजी बातचीत")) -> Image.Image:
     e = ENDINGS[platform]
     img = Image.new("RGBA", (W, H), (12, 6, 4, 215))
     d = ImageDraw.Draw(img)
-    centered(d, 560, "गुरुजी से", title_font(120), GOLD)
-    centered(d, 720, "बात करें", title_font(120), GOLD)
-    centered(d, 880, "अपनी कुंडली पर निजी बातचीत", body_font(54), CREAM)
+    centered(d, 560, words[0], title_font(120), GOLD)
+    centered(d, 720, words[1], title_font(120), GOLD)
+    centered(d, 880, words[2], body_font(54), CREAM)
     # arrow
     ax, ay = W / 2, 1090
     if e["arrow"] == "down":

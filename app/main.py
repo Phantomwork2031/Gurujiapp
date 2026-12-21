@@ -34,7 +34,10 @@ from app.admin.status_page import router as admin_status_router
 from app.config import get_settings
 from app.db.store import MemoryStore, make_store
 from app.web.chat import router as chat_router
+from app.web.report_routes import router as report_router
 from app.web.service import ChatService
+from app.report.service import ReportService
+from app.brain.llm import LLMRouter
 
 settings = get_settings()
 
@@ -69,6 +72,9 @@ async def lifespan(app: FastAPI):
     app.state.chat = ChatService(store, free_questions=settings.free_questions,
                                  price=settings.membership_price, upi_id=settings.upi_id,
                                  payee=settings.upi_payee_name, merchant=settings.upi_merchant)
+    app.state.reports = ReportService(store, app.state.chat._cached_geocode, lambda: LLMRouter.from_settings(settings),
+                                      price=settings.report_price, year=settings.report_year,
+                                      upi_id=settings.upi_id, payee=settings.upi_payee_name)
     worker = asyncio.create_task(_retry_worker(app))
     yield
     worker.cancel()
@@ -87,6 +93,7 @@ app = FastAPI(
 )
 
 app.include_router(chat_router)
+app.include_router(report_router)
 app.include_router(admin_login_router)          # the only /admin page without a password
 app.include_router(admin_home_router)
 app.include_router(admin_alerts_router)

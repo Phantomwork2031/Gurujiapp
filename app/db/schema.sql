@@ -124,3 +124,30 @@ create table if not exists reel_videos (
     size        integer not null,
     uploaded_at timestamptz not null default now()
 );
+
+-- Paid digital products: the personal yearly report (₹299). The buyer keeps a secret link;
+-- only its fingerprint is stored. Paid by UPI, approved by the owner like memberships.
+create table if not exists orders (
+    id             bigserial primary key,
+    token_hash     text unique not null,
+    product        text not null default 'year2027',
+    name           text not null,
+    dob            date not null,
+    birth_time     time,
+    place          text not null,
+    lat            double precision,
+    lon            double precision,
+    tz             text,
+    amount_paise   integer not null,
+    status         text not null default 'pending',   -- pending | claimed | approved | rejected
+    utr            text,
+    source         text,
+    preview        jsonb not null default '{}'::jsonb,
+    report         jsonb,
+    report_status  text not null default 'none',      -- none | making | ready | failed
+    created_at     timestamptz not null default now(),
+    claimed_at     timestamptz,
+    decided_at     timestamptz,
+    report_at      timestamptz
+);
+create index if not exists orders_status_idx on orders (status, id);
