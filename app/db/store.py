@@ -281,6 +281,30 @@ class MemoryStore:
                     out[d]["paid"][src] = out[d]["paid"].get(src, 0) + 1
         return [{"day": d, **v} for d, v in sorted(out.items(), reverse=True)]
 
+    FUNNEL_STEPS = ("opened", "typed", "rashifal", "named", "birth", "reading", "asked", "pay_card", "paid")
+
+    def funnel(self, days: int = 7) -> dict:
+        """How far the people who first opened the chat in the last `days` days got."""
+        start = now().astimezone(IST).date() - timedelta(days=days - 1)
+        people = [u for u in self.users.values() if u["created_at"].astimezone(IST).date() >= start]
+        typed = {m["user_id"] for m in self.msgs if m["role"] == "user"}
+        pays: dict[int, set] = {}
+        for p in self.pays:
+            pays.setdefault(p["user_id"], set()).add(p["status"])
+        out = dict.fromkeys(self.FUNNEL_STEPS, 0)
+        for u in people:
+            st = u.get("state") or {}
+            out["opened"] += 1
+            out["typed"] += u["id"] in typed
+            out["rashifal"] += "rashi_seen" in st
+            out["named"] += bool(u.get("name") or st.get("name"))
+            out["birth"] += bool(u.get("dob") or st.get("dob"))
+            out["reading"] += st.get("step") == "chat"
+            out["asked"] += bool(u.get("free_used") or u.get("member_until"))
+            out["pay_card"] += u["id"] in pays
+            out["paid"] += "approved" in pays.get(u["id"], set())
+        return out
+
     # ---- settings
     def get_settings(self) -> dict:
         return json.loads(json.dumps(self.kv))
@@ -594,6 +618,22 @@ class PgStore:
         return [{"day": d, **v} for d, v in sorted(out.items(), reverse=True)]
 
     # ---- settings
+
+    def funnel(self, days: int = 7) -> dict:
+        start = now().astimezone(IST).date() - timedelta(days=days - 1)
+        row = self._one("""
+            select count(*) as opened,
+              count(*) filter (where exists (select 1 from messages m where m.user_id = u.id and m.role = 'user')) as typed,
+              count(*) filter (where u.state ? 'rashi_seen') as rashifal,
+              count(*) filter (where coalesce(u.name, u.state->>'name') is not null) as named,
+              count(*) filter (where u.dob is not null or u.state->>'dob' is not null) as birth,
+              count(*) filter (where u.state->>'step' = 'chat') as reading,
+              count(*) filter (where u.free_used > 0 or u.member_until is not null) as asked,
+              count(*) filter (where exists (select 1 from payments p where p.user_id = u.id)) as pay_card,
+              count(*) filter (where exists (select 1 from payments p where p.user_id = u.id
+                                                                      and p.status = 'approved')) as paid
+            from users u where (u.created_at at time zone 'Asia/Kolkata')::date >= %s""", (start,))
+        return {k: int((row or {}).get(k) or 0) for k in MemoryStore.FUNNEL_STEPS}
     def get_settings(self) -> dict:
         return {r["key"]: r["value"] for r in self._all("select key, value from settings")}
 

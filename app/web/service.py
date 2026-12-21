@@ -43,6 +43,7 @@ from app.brain.prompt import WELCOME_HI
 from app.db.store import hash_token, hour_ago, member_active, now
 from app.kundli.geo import Place, geocode
 from app.payments import upi
+from app.web import hooks
 
 log = logging.getLogger("guruji.chat")
 
@@ -294,6 +295,12 @@ class ChatService:
             key = "after_reading" if state.get("after_reading") else "chat"
         elif state.get("dob") and not state.get("time") and not state.get("time_unknown"):
             key = "time_period" if state.get("time_guess") else "time"
+        elif state.get("step", "name") == "name" and not state.get("name"):
+            if state.get("pick_rashi"):
+                return list(hooks.CHIPS["pick"])
+            if state.get("kundli_started"):
+                return []
+            return list(hooks.CHIPS["after_rashifal" if "rashi_seen" in state else "start"])
         else:
             key = state.get("step", "")
         options = CHIPS.get(key)
@@ -379,6 +386,16 @@ class ChatService:
             self.store.update_user(uid, state=state, **updates)
             return self._result(uid, new)
 
+        # 5b. The first minute: free rashifal / start-kundli buttons (no AI, no free question used).
+        if state.get("step", "name") == "name" and not state.get("name"):
+            first = self._first_minute(uid, state, text, deva)
+            if first is not None:
+                new.append(self.store.add_message(uid, "user", text))
+                for reply in first:
+                    say(reply, flags=["hook"])
+                self.store.update_user(uid, state=state, **updates)
+                return self._result(uid, new)
+
         # 6. Free question used up.
         if (state.get("step") == "chat" and not CORRECTION.search(text) and not member_active(user)
                 and user.get("free_used", 0) >= self.free_questions):
@@ -416,6 +433,32 @@ class ChatService:
 
         # 7. Normal conversation.
         return self._run_turn(user, state, text, updates)
+
+    def _first_minute(self, uid: int, state: dict, text: str, deva: bool) -> list[str] | None:
+        """Replies for the first-minute buttons (see app/web/hooks.py), or None for the normal flow."""
+        want = hooks.intent(text)
+        if state.get("pick_rashi") and want is None:
+            idx = hooks.match_rashi(text)
+            if idx is not None:
+                state.pop("pick_rashi", None)
+                state["rashi_seen"] = idx
+                rashi = hooks.RASHIS[idx][1]
+                return [hooks.rashifal_message(self.store, idx, deva), hooks.t("nudge", deva, rashi=rashi)]
+            state.pop("pick_rashi", None)        # not a rashi: probably their name — carry on as usual
+            return None
+        if want in ("rashifal", "other"):
+            state["pick_rashi"] = True
+            state.pop("kundli_started", None)
+            return [hooks.t("pick", deva)]
+        if want == "no_rashi":
+            state.pop("pick_rashi", None)
+            state["kundli_started"] = True
+            return [hooks.t("no_rashi", deva)]
+        if want == "kundli":
+            state.pop("pick_rashi", None)
+            state["kundli_started"] = True
+            return [hooks.t("kundli", deva)]
+        return None
 
     def _run_turn(self, user: dict, state: dict, text: str, updates: dict) -> dict:
         uid = user["id"]

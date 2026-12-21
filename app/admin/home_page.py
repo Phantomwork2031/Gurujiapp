@@ -67,6 +67,43 @@ def link_table(store, days: int = 14) -> str:
             'New chats / Paid = all new people that day, from any link.</div>')
 
 
+
+FUNNEL_LABELS = [
+    ("opened", "Opened the chat"),
+    ("typed", "Typed or tapped something"),
+    ("rashifal", "Saw a free rashifal"),
+    ("named", "Gave their name"),
+    ("birth", "Gave their birth date"),
+    ("reading", "Got their kundli reading"),
+    ("asked", "Asked their own question"),
+    ("pay_card", "Saw the payment card"),
+    ("paid", "Paid"),
+]
+
+
+def funnel_table(store, days: int = 7) -> str:
+    """Where people stop: each step counts the people who first came in the last `days` days."""
+    try:
+        f = store.funnel(days)
+    except Exception:  # noqa: BLE001 — never break the home page over this
+        return ""
+    top = max(f.get("opened", 0), 1)
+    body, prev = [], None
+    for key, label in FUNNEL_LABELS:
+        n = f.get(key, 0)
+        pct = round(100 * n / top)
+        lost = ""
+        if prev is not None and key != "rashifal" and prev > n:
+            lost = f' <span style="font-size:11.5px;color:#c0392b">−{prev - n}</span>'
+        body.append(f'<tr><td>{label}</td><td><div class="bar-bg"><div class="bar-fg" style="width:{pct}%"></div></div>'
+                    f'<span style="font-size:11.5px;color:#667781">{pct}%</span></td><td><b>{n}</b>{lost}</td></tr>')
+        if key != "rashifal":          # the rashifal is a side path, not a step everyone takes
+            prev = n
+    return (f'<div class="sec">WHERE PEOPLE STOP ({days} DAYS)</div><table class="days"><tr><th>Step</th>'
+            '<th style="width:40%">Of everyone who opened</th><th>People</th></tr>' + "".join(body) + "</table>"
+            '<div style="margin:6px 12px 0;font-size:12.5px;color:#667781">People who first opened the chat in the last '
+            f'{days} days, and how far they got. The red number is how many stopped at that step.</div>')
+
 def build_home(svc) -> str:
     store = svc.store
     cfg = svc.settings()
@@ -148,6 +185,7 @@ def build_home(svc) -> str:
 
     # ---- link counter (…/fb, …/ig)
     parts.append(link_table(store))
+    parts.append(funnel_table(store))
 
     # ---- AI usage
     prov = s["providers"]

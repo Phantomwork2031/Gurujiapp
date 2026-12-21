@@ -122,6 +122,8 @@
   #chips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 10px 2px; flex: none; scrollbar-width: none; }
   #chips::-webkit-scrollbar { display: none; }
   #chips:empty { display: none; }
+  #chips.grid { flex-wrap: wrap; justify-content: center; overflow-x: visible; gap: 6px; }
+  #chips.grid .chip { padding: 7px 13px; font-size: 15px; }
   .chip {
     flex: none; background: #fff; color: var(--green-dark); border: 1.5px solid #b7e4d8; border-radius: 20px;
     padding: 9px 15px; font-size: 16px; font-family: inherit; box-shadow: 0 1px .5px rgba(11,20,26,.1);
@@ -329,6 +331,7 @@
 
   function chips(list) {
     chipsEl.innerHTML = '';
+    chipsEl.classList.toggle('grid', (list || []).length > 6);   // e.g. the 12 rashis: show them all at once
     (list || []).forEach(c => {
       const b = document.createElement('button'); b.className = 'chip'; b.textContent = c;
       b.onclick = () => send(c);
