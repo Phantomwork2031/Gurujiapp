@@ -55,7 +55,7 @@ class _UserLocks:
 
 
 # =========================================================================== memory
-ORDER_UPDATABLE = {"status", "utr", "claimed_at", "decided_at", "report", "report_status", "report_at"}
+ORDER_UPDATABLE = {"token_hash", "status", "utr", "claimed_at", "decided_at", "report", "report_status", "report_at"}
 
 
 class MemoryStore:

@@ -74,7 +74,20 @@ REFUND_RX = re.compile(
 
 # What the owner can change on /admin/settings, with safe limits.
 NUMBER_SETTINGS = {"membership_price": (1, 100000), "free_questions": (0, 20), "membership_days": (1, 365)}
-SWITCH_SETTINGS = ("bot_enabled", "posting_enabled", "promo_enabled")
+SWITCH_SETTINGS = ("bot_enabled", "posting_enabled", "promo_enabled", "shop_home")
+# The owner's WhatsApp Business number (for "buy on WhatsApp" buttons and captions): 91 + 10 digits.
+WHATSAPP_RX = re.compile(r"^91[6-9]\d{9}$")
+SHOP_HOME_UNTIL = date(2027, 1, 1)        # the home page shows the 2027 shop until New Year
+
+
+def clean_whatsapp(value) -> str | None:
+    """'98765 43210' / '+91-9876543210' → '919876543210'; '' → ''; anything else → None (invalid)."""
+    digits = re.sub(r"\D", "", str(value or ""))
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        digits = "91" + digits
+    return digits if WHATSAPP_RX.match(digits) else None
 SETTINGS_CACHE_SECONDS = 10
 
 TEXT = {
@@ -163,7 +176,8 @@ class ChatService:
         self.store = store
         self.conversation = conversation or Conversation(geocoder=self._cached_geocode, first_reading=True)
         self.defaults = {"membership_price": price, "free_questions": free_questions, "membership_days": days,
-                         "bot_enabled": True, "posting_enabled": False, "promo_enabled": False}
+                         "bot_enabled": True, "posting_enabled": False, "promo_enabled": False,
+                         "shop_home": True, "whatsapp_number": ""}
         self.upi_id = upi_id.strip() if upi_id else None
         self.payee = payee
         self.merchant = merchant
@@ -188,6 +202,8 @@ class ChatService:
                     merged[key] = min(max(value, lo), hi)
                 elif key in SWITCH_SETTINGS and isinstance(value, bool):
                     merged[key] = value
+                elif key == "whatsapp_number" and isinstance(value, str) and clean_whatsapp(value) is not None:
+                    merged[key] = clean_whatsapp(value)
             self._cfg = (_time.monotonic(), merged)
             return dict(merged)
 
@@ -212,12 +228,22 @@ class ChatService:
                     problems.append(key)
                     continue
                 clean[key] = value
+            elif key == "whatsapp_number":
+                number = clean_whatsapp(value)
+                if number is None:
+                    problems.append(key)
+                    continue
+                clean[key] = number
         if not problems:
             for key, value in clean.items():
                 self.store.set_setting(key, value)
             with self._cfg_lock:
                 self._cfg = None
         return self.settings(), problems
+
+    def shop_is_home(self) -> bool:
+        """Should "/" open the 2027 shop instead of the chat? (owner's switch, and only until New Year)"""
+        return bool(self.settings().get("shop_home")) and now().astimezone(IST).date() < SHOP_HOME_UNTIL
 
     def _setter(key):  # noqa: N805 — small helper to build properties
         def get(self):

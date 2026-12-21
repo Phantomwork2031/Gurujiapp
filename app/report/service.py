@@ -138,6 +138,21 @@ class ReportService:
         self.ensure(self.store.order(order_id))
         return True
 
+    def sell_directly(self, data: dict) -> tuple[str, dict]:
+        """The owner was paid on WhatsApp: make the order already approved and start the report."""
+        token, _ = self.start(data, "whatsapp")
+        order = self.find(token)
+        self.approve(order["id"])
+        return token, self.store.order(order["id"])
+
+    def new_link(self, order_id: int) -> str | None:
+        """A fresh secret link for an order (the old one stops working) — for a buyer who lost theirs."""
+        if not self.store.order(order_id):
+            return None
+        token = secrets.token_urlsafe(18)
+        self.store.order_update(order_id, token_hash=hash_token(token))
+        return token
+
     def reject(self, order_id: int) -> bool:
         o = self.store.order(order_id)
         if not o or o["status"] not in ("pending", "claimed"):

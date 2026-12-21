@@ -229,7 +229,7 @@ def client(monkeypatch):
 
 
 def test_page_is_mobile_chat(client):
-    page = client.get("/").text
+    page = client.get("/chat").text
     assert "गुरुजी" in page and 'name="viewport"' in page and "/api/send" in page
 
 
@@ -290,5 +290,5 @@ def test_about_page_has_privacy_helpline_and_source(client):
 
 
 def test_chat_menu_has_about_not_source(client):
-    page = client.get("/").text
+    page = client.get("/chat").text
     assert 'href="/about"' in page and "Source code" not in page

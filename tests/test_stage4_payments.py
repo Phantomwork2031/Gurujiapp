@@ -197,7 +197,7 @@ def test_web_claim_qr_and_admin_approve(client):
 
 
 def test_chat_page_has_pay_card_ui(client):
-    page = client.get("/").text
+    page = client.get("/chat").text
     assert "payCard" in page and "/api/pay/claim" in page and "मैंने भेज दिया" in page
 
 

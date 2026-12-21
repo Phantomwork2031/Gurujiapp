@@ -279,11 +279,10 @@ def spoken(script: dict) -> str:
     return say(" ".join(s if s[-1:] in "।?!" else s + "।" for s in sentences(script)))
 
 
-def caption(script: dict, link: str, platform: str, credit: str = "") -> str:
+def caption(script: dict, link: str, platform: str, credit: str = "", whatsapp: str = "") -> str:
     """`link` is the site address; Facebook gets the counted /2027/fb link, Instagram the bio."""
-    lines = [script["caption"], "", f"✨ अपना 2027 जानिए — आपकी निजी वर्षफल रिपोर्ट, सिर्फ़ ₹{PRICE}",
-             "🌟 अपने 3 सुनहरे महीने पहले मुफ़्त में देखें"]
-    lines.append(f"👉 {link}{PRODUCT_PATH}/fb" if platform == "facebook" else "👉 लिंक प्रोफ़ाइल में ☝️")
+    from reels.rashifal import shop_lines
+    lines = [script["caption"], ""] + shop_lines(f"{link}{PRODUCT_PATH}/fb", platform, whatsapp)
     lines += ["", "#2027 #वर्षफल #राशिफल2027 #ज्योतिष #कुंडली #astrology #horoscope2027 #newyear"]
     if credit:
         lines += ["", credit]

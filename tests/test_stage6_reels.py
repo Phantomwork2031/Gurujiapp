@@ -195,7 +195,7 @@ def test_posting_catches_up_two_per_run_and_comments_link():
     log = post_due(s, meta, lambda u: got.append(u) or b"video", datetime(2026, 12, 9, 9, 5, tzinfo=IST))
     assert len(log) == 2 and all("posted" in line for line in log)
     assert got == ["https://x/0-fb.mp4", "https://x/0-ig.mp4", "https://x/1-fb.mp4", "https://x/1-ig.mp4"]
-    assert meta.posted[0][2].startswith("🙏 गुरुजी से बात करें 👉 http")
+    assert meta.posted[0][2].startswith("✨ अपना 2027 जानिए")            # until New Year the comment sells the report
     rows = s.reels_since(DAY)
     assert [r["status"] for r in rows[:3]] == ["posted", "posted", "ready"]
     assert rows[0]["fb_id"] == "fb123" and rows[0]["ig_id"] == "ig456"
@@ -407,7 +407,7 @@ def test_counted_links_open_the_chat(monkeypatch):
         assert svc.user_for(d["token"])["source"] == "fb"
         page = c.get("/admin", auth=("admin", "pw-123456")).text
         assert "LINK CLICKS" in page and f"{today.day}/{today.month}" in page
-        assert "SRC" in c.get("/").text
+        assert "SRC" in c.get("/chat").text
     get_settings.cache_clear()
 
 

@@ -86,6 +86,17 @@ document.getElementById('promo').onchange = async (e) => {
   if (!s) el.checked = !el.checked;
   el.disabled = false;
 };
+document.getElementById('shop').onchange = async (e) => {
+  const el = e.target; el.disabled = true;
+  const s = await save({shop_home: el.checked});
+  if (!s) el.checked = !el.checked;
+  el.disabled = false;
+};
+document.getElementById('waform').onsubmit = async (e) => {
+  e.preventDefault();
+  const s = await save({whatsapp_number: e.target.whatsapp_number.value});
+  if (s) e.target.whatsapp_number.value = s.whatsapp_number ? s.whatsapp_number.slice(2) : '';
+};
 document.getElementById('form').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
@@ -103,6 +114,7 @@ MESSAGES = {
     "free_questions": "Free questions must be between 0 and 20",
     "bot_enabled": "On/off value was not valid",
     "posting_enabled": "On/off value was not valid",
+    "whatsapp_number": "WhatsApp number must be a 10-digit Indian mobile number",
 }
 
 
@@ -126,10 +138,26 @@ def build_settings(svc) -> str:
     checked = "checked" if cfg["bot_enabled"] else ""
     post_checked = "checked" if cfg["posting_enabled"] else ""
     promo_checked = "checked" if cfg["promo_enabled"] else ""
+    shop_checked = "checked" if cfg.get("shop_home") else ""
+    wa = cfg.get("whatsapp_number") or ""
     body = f"""
 <div class="sec">GURUJI</div>
 <div class="box sw"><div class="txt"><b>Guruji for everyone</b><span id="botstate"></span></div>
  <label class="tg"><input type="checkbox" id="bot" {checked}><i></i></label></div>
+
+<div class="sec">2027 SHOP</div>
+<div class="box sw"><div class="txt"><b>Home page opens the 2027 shop</b><span>Until New Year, your main link
+ (gurujiastro.org, …/fb, …/ig) opens the ₹299 report shop. The chat stays at …/chat. From 1 January it goes
+ back to the chat by itself.</span></div>
+ <label class="tg"><input type="checkbox" id="shop" {shop_checked}><i></i></label></div>
+<form id="waform"><div class="box">
+ <div class="f"><label for="wa">Your WhatsApp Business number</label>
+  <input id="wa" name="whatsapp_number" inputmode="tel" placeholder="98765 43210" value="{escape(wa[2:] if wa else "")}">
+  <div class="h">Shows a "Buy on WhatsApp" button on the shop page and a WhatsApp link in reel captions.
+   Leave empty to hide them.</div></div>
+</div><button class="save">Save</button></form>
+<a class="box" href="/admin/reports" style="display:block;text-decoration:none;color:#0b6b3a;font-weight:700">
+ 📜 Make a report for a WhatsApp buyer →</a>
 
 <div class="sec">REELS</div>
 <div class="box sw"><div class="txt"><b>Auto-post rashifal reels</b><span>One reel every hour, 6 AM–5 PM, to your Facebook page

@@ -43,6 +43,33 @@ def link_and_label() -> tuple[str, str]:
     return link, label
 
 
+def first_comment(day: date, store=None) -> str:
+    """The first comment under every Facebook reel: the link (links work in FB comments)."""
+    link = link_and_label()[0]
+    info = shop_info(day, store)
+    if not info["shop"]:
+        return f"🙏 गुरुजी से बात करें 👉 {link}/fb"
+    text = f"✨ अपना 2027 जानिए — निजी रिपोर्ट ₹299, 3 सुनहरे महीने मुफ़्त 👉 {link}/fb"
+    if info["whatsapp"]:
+        text += f"\n💬 WhatsApp पर ख़रीदें: wa.me/{info['whatsapp']}"
+    return text
+
+
+def shop_info(day: date, store=None) -> dict:
+    """Is the 2027 shop the main link right now (owner's switch, until New Year)? And their WhatsApp number."""
+    from app.web.service import SHOP_HOME_UNTIL, clean_whatsapp
+    saved = {}
+    store = store if store is not None else _store()
+    if store is not None:
+        try:
+            saved = store.get_settings()
+        except Exception:  # noqa: BLE001 — no database: defaults
+            saved = {}
+    shop_on = saved.get("shop_home", True) is not False
+    wa = clean_whatsapp(saved.get("whatsapp_number") or "") or ""
+    return {"shop": shop_on and day < SHOP_HOME_UNTIL, "whatsapp": wa}
+
+
 def file_name(rashi_index: int, slug: str, platform: str) -> str:
     return f"{rashi_index + 1:02d}-{slug}-{platform}.mp4"
 
@@ -111,6 +138,7 @@ def cmd_make(args) -> int:
         log.warning("No AI key — using the ready-made lines built from today's planets.")
     d = write_all(compute_day(day), router)
     link, label = link_and_label()
+    shop = shop_info(day)
     voice_dir = Path(args.voice_dir)
     key = os.environ.get("GEMINI_API_KEY")
     rows = []
@@ -133,8 +161,8 @@ def cmd_make(args) -> int:
         post_at = datetime.combine(day, time(FIRST_POST_HOUR), tzinfo=IST) + timedelta(hours=r.index)
         rows.append({"day": day.isoformat(), "rashi": r.index, "name_hi": r.name_hi, "text": r.text,
                      "source": r.source, "colour": r.colour, "number": r.number,
-                     "caption_fb": caption(d, r, f"{link}/fb", "facebook"),
-                     "caption_ig": caption(d, r, f"{link}/ig", "instagram"),
+                     "caption_fb": caption(d, r, f"{link}/fb", "facebook", **shop),
+                     "caption_ig": caption(d, r, f"{link}/ig", "instagram", **shop),
                      "read_aloud": bool(reading),
                      "file_fb": files["facebook"], "file_ig": files["instagram"],
                      "post_at": post_at.astimezone(timezone.utc).isoformat()})
@@ -183,6 +211,7 @@ def cmd_promo(args) -> int:
                                                    or settings.openrouter_api_key) else None
     d = compute_day(day)
     link, label = link_and_label()
+    shop = shop_info(day)
     voice_dir = Path(args.voice_dir)
     key = os.environ.get("GEMINI_API_KEY")
     pexels = os.environ.get("PEXELS_API_KEY", "").strip()
@@ -241,8 +270,8 @@ def cmd_promo(args) -> int:
         post_at = datetime.combine(day, time(int(p.post_hour), round(p.post_hour % 1 * 60)), tzinfo=IST)
         rows.append({"day": day.isoformat(), "rashi": p.slot, "name_hi": p.label, "text": text,
                      "source": script["source"] + ("+stock" if clips else ""), "colour": None, "number": None,
-                     "caption_fb": promo.caption(script, link, "facebook", credit),
-                     "caption_ig": promo.caption(script, link, "instagram", credit),
+                     "caption_fb": promo.caption(script, link, "facebook", credit, shop["whatsapp"]),
+                     "caption_ig": promo.caption(script, link, "instagram", credit, shop["whatsapp"]),
                      "file_fb": files["facebook"], "file_ig": files["instagram"],
                      "voice": bool(body), "clips": len(clips),
                      "post_at": post_at.astimezone(timezone.utc).isoformat()})
@@ -328,7 +357,7 @@ def post_due(store, meta, download, at: datetime | None = None, limit: int = 2, 
         if not reel.get("fb_id"):
             try:
                 fields["fb_id"] = meta.post_facebook(download(reel["video_fb"]), reel["caption_fb"],
-                                                     comment=f"🙏 गुरुजी से बात करें 👉 {link_and_label()[0]}/fb")
+                                                     comment=first_comment(day, store))
             except PublishError as exc:
                 errors.append(str(exc))
                 auth_broken = auth_broken or exc.auth

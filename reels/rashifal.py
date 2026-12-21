@@ -235,12 +235,24 @@ def write_all(d: Day, router=None, attempts: int = 2) -> Day:
     return d
 
 
-def caption(d: Day, r: RashiDay, link: str, platform: str) -> str:
+def shop_lines(link: str, platform: str, whatsapp: str = "") -> list[str]:
+    """Until New Year the reels sell the ₹299 yearly report (the main link opens the shop)."""
+    out = ["✨ अपना 2027 जानिए — आपकी निजी वर्षफल रिपोर्ट, सिर्फ़ ₹299", "🌟 अपने 3 सुनहरे महीने पहले मुफ़्त में देखें"]
+    out.append(f"👉 {link}" if platform == "facebook" else "👉 लिंक प्रोफ़ाइल में ☝️")
+    if whatsapp:
+        out.append(f"💬 WhatsApp पर ख़रीदें: wa.me/{whatsapp}" if platform == "facebook"
+                   else f"💬 WhatsApp पर ख़रीदें: {whatsapp[2:7]} {whatsapp[7:]}")
+    return out
+
+
+def caption(d: Day, r: RashiDay, link: str, platform: str, shop: bool = False, whatsapp: str = "") -> str:
     """Post caption. Facebook: link works in the caption/comment. Instagram: links aren't clickable."""
     tag = r.name_hi.replace(" ", "")
     lines = [f"{r.name_hi} राशिफल — {d.weekday_hi}, {d.date_hi}", "", r.text, "",
              f"शुभ रंग: {r.colour} · शुभ अंक: {r.number}", ""]
-    if platform == "facebook":
+    if shop:
+        lines += shop_lines(link, platform, whatsapp)
+    elif platform == "facebook":
         lines.append(f"🙏 गुरुजी से अपनी कुंडली पर बात करें 👉 {link}")
     else:
         lines.append("🙏 गुरुजी से अपनी कुंडली पर बात करें — लिंक प्रोफ़ाइल में ☝️")

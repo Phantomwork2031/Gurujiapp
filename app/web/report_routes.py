@@ -1,6 +1,7 @@
 """
 The yearly-report shop (public).
 
+    GET  /                     the shop until New Year (owner's switch in ⚙️ Settings), else the chat
     GET  /2027                 the simple buy page (landing → birth details → free preview → UPI)
     GET  /2027/<src>           counted short link for reels (/2027/fb, /2027/ig) → /2027
     GET  /r/<token>            the buyer's own secret page: payment status, then their report
@@ -21,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.report.service import OrderError
+from app.web.chat import PAGE as CHAT_PAGE
 from app.web.chat import SOURCE_RX, _client_ip, _count_and_open
 
 router = APIRouter()
@@ -39,7 +41,25 @@ def _svc(request: Request):
 
 def _page(request: Request) -> str:
     svc = getattr(request.app.state, "reports", None)
-    return PAGE.replace("__PRICE__", str(svc.price if svc else 299))
+    chat = getattr(request.app.state, "chat", None)
+    wa = ""
+    if chat is not None:
+        try:
+            wa = chat.settings().get("whatsapp_number") or ""
+        except Exception:  # noqa: BLE001
+            wa = ""
+    return PAGE.replace("__PRICE__", str(svc.price if svc else 299)).replace("__WA__", wa)
+
+
+@router.get("/", response_class=HTMLResponse)
+def home(request: Request) -> str:
+    """Until New Year (and while the owner's switch is on) the main link opens the 2027 shop; else the chat."""
+    chat = getattr(request.app.state, "chat", None)
+    try:
+        shop = chat is not None and chat.shop_is_home()
+    except Exception:  # noqa: BLE001 — never lose the home page over a setting
+        shop = False
+    return _page(request) if shop else CHAT_PAGE
 
 
 @router.get("/2027", response_class=HTMLResponse)

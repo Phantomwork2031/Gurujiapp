@@ -112,7 +112,9 @@ def payments_page(request: Request) -> str:
         for p in done) or '<div class="empty">—</div>'
     approved_total = sum(p["amount_paise"] for p in done if p["status"] == "approved")
     orders_html, orders_waiting = _orders_html(store)
-    body = f"""<div class="tip">Find <b>this exact amount</b> (including paise) in your bank/UPI app. Tap Approve only once you see it —
+    body = f"""<a class="tip" style="display:block;text-decoration:none;color:#0b6b3a;font-weight:700" href="/admin/reports">
+ 📜 Paid on WhatsApp? Make a report for them / get a lost link →</a>
+<div class="tip">Find <b>this exact amount</b> (including paise) in your bank/UPI app. Tap Approve only once you see it —
  never from a screenshot alone.</div>
 {orders_html}
 <div class="h">💬 Chat memberships — tapped "I have paid"</div>{claimed_html}

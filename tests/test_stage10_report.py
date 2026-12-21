@@ -194,7 +194,65 @@ def test_start_is_rate_limited(client):
 
 
 def test_chat_has_the_report_banner(client):
-    assert 'href="/2027?s=chat"' in client.get("/").text
+    assert 'href="/2027?s=chat"' in client.get("/chat").text
+
+
+def test_home_page_is_the_shop_until_new_year(client, monkeypatch):
+    import app.web.service as service
+    chat = client.app.state.chat
+    assert "आपका 2027" in client.get("/").text and "/api/send" not in client.get("/").text
+    assert "/api/send" in client.get("/chat").text
+    assert client.get("/fb", follow_redirects=False, headers={"user-agent": "Mozilla/5.0"}).headers["location"] == "/?s=fb"
+    chat.save_settings({"shop_home": False})                               # owner's switch
+    assert "/api/send" in client.get("/").text
+    chat.save_settings({"shop_home": True})
+    monkeypatch.setattr(service, "SHOP_HOME_UNTIL", date(2000, 1, 1))     # after New Year: the chat again
+    assert "/api/send" in client.get("/").text
+
+
+def test_whatsapp_number_setting_and_buttons(client):
+    chat = client.app.state.chat
+    _, bad = chat.save_settings({"whatsapp_number": "12345"})
+    assert bad == ["whatsapp_number"]
+    cfg, ok = chat.save_settings({"whatsapp_number": "+91 98765-43210"})
+    assert ok == [] and cfg["whatsapp_number"] == "919876543210"
+    assert "const WA = '919876543210'" in client.get("/2027").text
+    cfg, _ = chat.save_settings({"whatsapp_number": ""})
+    assert cfg["whatsapp_number"] == "" and "const WA = ''" in client.get("/2027").text
+
+
+def test_owner_makes_a_report_for_a_whatsapp_buyer(client):
+    auth = ("admin", PW)
+    assert "Make the report" in client.get("/admin/reports", auth=auth).text
+    r = client.post("/admin/reports", auth=auth, json=form(name="रमेश"))
+    token = r.json()["token"]
+    v = client.get(f"/api/report/view?t={token}").json()["view"]
+    assert v["status"] == "approved" and v["report_status"] == "ready"
+    oid = client.reports.find(token)["id"]
+    assert client.reports.find(token)["source"] == "whatsapp"
+    new = client.post(f"/admin/reports/{oid}/link", auth=auth).json()["token"]
+    assert client.get(f"/api/report/view?t={token}").status_code == 404           # old link stops
+    assert client.get(f"/api/report/view?t={new}").json()["view"]["report_status"] == "ready"
+    assert client.post("/admin/reports", auth=auth, json=form(place="nowhere")).status_code == 400
+    assert "रमेश" in client.get("/admin/reports", auth=auth).text
+
+
+def test_reel_captions_sell_the_report_until_new_year():
+    from reels import rashifal as rf
+    from reels.run import first_comment, shop_info
+    d = rf.compute_day(date(2026, 12, 22))
+    r = d.rashis[0]
+    fb = rf.caption(d, r, "https://gurujiastro.org/fb", "facebook", shop=True, whatsapp="919876543210")
+    ig = rf.caption(d, r, "https://gurujiastro.org/ig", "instagram", shop=True, whatsapp="919876543210")
+    assert "₹299" in fb and "👉 https://gurujiastro.org/fb" in fb and "wa.me/919876543210" in fb
+    assert "लिंक प्रोफ़ाइल में" in ig and "98765 43210" in ig and "http" not in ig
+    assert "गुरुजी से अपनी कुंडली पर बात करें" in rf.caption(d, r, "https://x/fb", "facebook")
+    st = MemoryStore()
+    assert shop_info(date(2026, 12, 22), st) == {"shop": True, "whatsapp": ""}
+    assert shop_info(date(2027, 1, 1), st)["shop"] is False
+    st.set_setting("shop_home", False)
+    assert shop_info(date(2026, 12, 22), st)["shop"] is False
+    assert first_comment(date(2026, 12, 22), st).startswith("🙏 गुरुजी से बात करें")
 
 
 def test_kundli_is_the_same_in_any_thread():

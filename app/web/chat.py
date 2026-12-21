@@ -1,7 +1,7 @@
 """
 The public website: the chat page at "/" and the small API it talks to.
 
-    GET  /             the WhatsApp-style chat page
+    GET  /chat         the WhatsApp-style chat page ("/" shows it too, except while the 2027 shop is the home page)
     GET  /fb, /ig, /wa, /go/<name>   counted short links (reels, bio, WhatsApp) → open the chat
     POST /api/open     start or continue a chat (returns the messages so far)
     POST /api/send     send one message, get Guruji's reply
@@ -67,9 +67,9 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(COOKIE, token, max_age=60 * 60 * 24 * 400, httponly=True, samesite="lax", secure=https)
 
 
-@router.get("/", response_class=HTMLResponse)
+@router.get("/chat", response_class=HTMLResponse)
 def chat_page() -> str:
-    return PAGE
+    return PAGE                    # "/" is served in report_routes.py (the shop until New Year, else this)
 
 
 # ------------------------------------------------------------------ counted links

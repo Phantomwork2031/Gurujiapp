@@ -31,6 +31,7 @@
          text-align:center; text-decoration:none; cursor:pointer; margin: 12px 0; }
   .btn.gold { background: linear-gradient(180deg,#ffcf5a,#e0a526); color:#3b1d0e; box-shadow: 0 4px 0 #b57d0a; }
   .btn.green { background:#16a34a; color:#fff; box-shadow: 0 4px 0 #0f7a36; }
+  .btn.wabuy { background:#25d366; color:#fff; box-shadow: 0 4px 0 #128c4a; font-size:19px; }
   .btn.light { background:#fff; color:var(--deep); border:2px solid var(--line); font-size:18px; padding:14px; }
   .btn:active { transform: translateY(2px); box-shadow:none; }
   .small { font-size: 14px; color: var(--soft); line-height:1.5; }
@@ -79,7 +80,7 @@
 </style>
 </head>
 <body>
-<header class="top noprint"><span>🙏 गुरुजी</span><a href="/">गुरुजी से बात करें →</a></header>
+<header class="top noprint"><span>🙏 गुरुजी</span><a href="/chat">गुरुजी से बात करें →</a></header>
 <div class="wrap">
 
   <!-- 1. Landing -->
@@ -103,6 +104,7 @@
     <div class="price">पूरी रिपोर्ट सिर्फ़ <b>₹__PRICE__</b></div>
     <p class="center small" style="margin:4px 0 0">अपने 3 सुनहरे महीने पहले <b>मुफ़्त</b> में देखिए</p>
     <button class="btn gold" onclick="go('form')">अपना 2027 देखें ✨</button>
+    <a class="btn wabuy hidden" target="_blank" rel="noopener">💬 WhatsApp पर बात करके ख़रीदें</a>
     <p class="small center">रिपोर्ट आपकी जन्म जानकारी से ज्योतिष की गणना और AI की मदद से बनती है। यह मार्गदर्शन है —
       डॉक्टर, वकील या पैसों के निवेश की सलाह नहीं।</p>
   </section>
@@ -159,6 +161,7 @@
       <div id="qrWrap" class="hidden"><p class="small">या दूसरे फ़ोन से यह QR स्कैन करें:</p><div class="qr" id="qr"></div></div>
       <div class="small" id="upiId"></div>
       <button class="btn gold" onclick="claim()">✅ मैंने पैसे भेज दिए</button>
+      <a class="btn wabuy hidden" target="_blank" rel="noopener">💬 भुगतान में दिक्कत? WhatsApp पर बात करें</a>
     </div>
     <div class="card"><b>📌 यह लिंक सँभालकर रखें</b> — आपकी रिपोर्ट इसी पर खुलेगी:
       <div class="linkbox"><input class="mylink" readonly><button onclick="copyLink(this)">कॉपी</button></div>
@@ -196,7 +199,7 @@
   <section id="rejected" class="hidden">
     <div class="card center"><h2>भुगतान नहीं मिल पाया 🙏</h2>
       <p>हमें इस ऑर्डर का भुगतान नहीं दिखा। अगर आपके पैसे कट गए हैं, तो गुरुजी की चैट में UTR नंबर के साथ बताइए — हम ज़रूर देखेंगे।</p>
-      <a class="btn gold" href="/">गुरुजी की चैट खोलें</a></div>
+      <a class="btn gold" href="/chat">गुरुजी की चैट खोलें</a></div>
   </section>
 
   <!-- 6. The report -->
@@ -208,6 +211,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MONTHS = ["जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"];
 const KEY = 'guruji_report_token';
+const WA = '__WA__';
+if (/^91\d{10}$/.test(WA)) for (const el of document.querySelectorAll('.wabuy')) {
+  el.href = 'https://wa.me/' + WA + '?text=' + encodeURIComponent('नमस्ते 🙏 मुझे अपनी 2027 वर्षफल रिपोर्ट चाहिए।');
+  el.classList.remove('hidden');
+}
 let token = null, timer = null, last = null;
 const params = new URLSearchParams(location.search);
 const source = params.get('s') || '';
@@ -343,7 +351,7 @@ function renderReport(r) {
     </div>
     <ul class="list" style="margin-top:10px">${w.advice.map(a => `<li><span class="i">🪔</span><span>${esc(a)}</span></li>`).join('')}</ul></div>
     <div class="card center noprint"><b>किसी महीने के बारे में और पूछना है?</b>
-      <a class="btn gold" href="/">गुरुजी से बात करें →</a></div>
+      <a class="btn gold" href="/chat">गुरुजी से बात करें →</a></div>
     <p class="small center">यह रिपोर्ट आपकी जन्म जानकारी से ज्योतिष की गणना (लाहिड़ी अयनांश) और AI की मदद से बनी है।
       यह मार्गदर्शन के लिए है — डॉक्टर, वकील या निवेश की सलाह नहीं। ग्रह इशारा करते हैं, रास्ता आपकी मेहनत बनाती है 🙏</p>`;
   fillLinks();

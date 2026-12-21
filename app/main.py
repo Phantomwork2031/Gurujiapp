@@ -29,6 +29,7 @@ from app.admin.login_page import router as admin_login_router
 from app.admin.payments_page import router as admin_payments_router
 from app.admin.meta_page import router as admin_meta_router
 from app.admin.reels_page import router as admin_reels_router
+from app.admin.reports_page import router as admin_reports_router
 from app.admin.settings_page import router as admin_settings_router
 from app.admin.status_page import router as admin_status_router
 from app.config import get_settings
@@ -96,6 +97,7 @@ app.include_router(chat_router)
 app.include_router(report_router)
 app.include_router(admin_login_router)          # the only /admin page without a password
 app.include_router(admin_home_router)
+app.include_router(admin_reports_router)
 app.include_router(admin_alerts_router)
 app.include_router(admin_settings_router)
 app.include_router(admin_reels_router)
