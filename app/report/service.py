@@ -62,7 +62,7 @@ def _parse_time(raw) -> time | None:
 
 class ReportService:
     def __init__(self, store, geocoder, router_factory=None, price: int = 299, year: int = 2027,
-                 upi_id: str | None = None, payee: str = "Guruji", background: bool = True):
+                 upi_id: str | None = None, payee: str = "Guruji", background: bool = True, notifier=None):
         self.store = store
         self.geocoder = geocoder                  # ChatService._cached_geocode (cached in the database)
         self.router_factory = router_factory
@@ -71,6 +71,7 @@ class ReportService:
         self.upi_id = upi_id
         self.payee = payee
         self.background = background
+        self.notifier = notifier
         self._busy: set[int] = set()
         self._lock = threading.Lock()
 
@@ -103,10 +104,25 @@ class ReportService:
     def find(self, token: str | None) -> dict | None:
         return self.store.order_by_token(hash_token(token)) if token else None
 
+    def _notify(self, title: str, body: str = "", once: str | None = None) -> None:
+        if self.notifier is not None:
+            try:
+                self.notifier.send(title, body, "/admin/payments", once=once)
+            except Exception:  # noqa: BLE001 — an alert must never get in a buyer's way
+                log.warning("Alert failed", exc_info=True)
+
+    def tapped_pay(self, order: dict) -> None:
+        """The buyer tapped the UPI button (their UPI app is opening). One alert per order."""
+        if order["status"] == "pending":
+            self._notify(f"👀 Someone tapped Pay: ₹{upi.rupees(order['amount_paise'])} (R{order['id']})",
+                         "Their UPI app is opening for the 2027 report.", once=f"tap-{order['id']}")
+
     def claim(self, order: dict, utr: str | None = None) -> dict:
         utr = upi.find_utr(utr or "") or order.get("utr")
         if order["status"] == "pending":
             self.store.order_update(order["id"], status="claimed", claimed_at=now(), utr=utr)
+            self._notify(f"💰 2027 report paid? ₹{upi.rupees(order['amount_paise'])} (R{order['id']})",
+                         "They tapped “I have paid”" + (f" · UTR {utr}" if utr else "") + ". Check your bank, then Approve.")
         elif utr and order["status"] == "claimed":
             self.store.order_update(order["id"], utr=utr)
         return self.view(self.store.order(order["id"]))

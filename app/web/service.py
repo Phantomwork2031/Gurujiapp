@@ -522,6 +522,15 @@ class ChatService:
         msg = self.store.add_message(user["id"], "guruji", _t("renew", deva, until=until), flags=["renewal"])
         return [msg, self._pay_card(user["id"], deva)]
 
+    notifier = None                     # app.notify.Notifier, set in main.py
+
+    def _notify(self, title: str, body: str = "", path: str = "/admin/payments") -> None:
+        if self.notifier is not None:
+            try:
+                self.notifier.send(title, body, path)
+            except Exception:  # noqa: BLE001 — an alert must never break a chat
+                log.warning("Alert failed", exc_info=True)
+
     def claim_payment(self, user: dict, payment_id: int) -> dict:
         """The person tapped "maine bhej diya"."""
         with self.store.locks.hold(user["id"]):
@@ -535,6 +544,8 @@ class ChatService:
                 self.store.update_payment(payment_id, status="claimed", claimed_at=now())
                 self.store.add_alert(user["id"], "payment",
                                      f"₹{upi.rupees(pay['amount_paise'])} — {user.get('name') or 'नया व्यक्ति'} ने भेजने की बात कही")
+                self._notify(f"💰 Chat membership: ₹{upi.rupees(pay['amount_paise'])}",
+                             "Someone tapped “I have paid”. Check your bank, then Approve.")
                 new.append(self.store.add_message(user["id"], "guruji", _t("claimed", deva)))
             return self._result(user["id"], new)
 
@@ -594,6 +605,7 @@ class ChatService:
                 tokens=turn.tokens if last else 0, seconds=turn.seconds if last else 0))
         if "crisis" in turn.flags:
             self.store.add_alert(uid, "crisis", "Crisis words — chat paused. Please check on this person.")
+            self._notify("⚠️ Crisis alert in a chat", "The chat is paused. Please check on this person.", "/admin/alerts")
         elif turn.alert_owner:
             self.store.add_alert(uid, "guardrail", ", ".join(turn.flags))
         return out

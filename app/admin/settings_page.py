@@ -158,6 +158,8 @@ def build_settings(svc) -> str:
 </div><button class="save">Save</button></form>
 <a class="box" href="/admin/reports" style="display:block;text-decoration:none;color:#0b6b3a;font-weight:700">
  📜 Make a report for a WhatsApp buyer →</a>
+<a class="box" href="/admin/notify" style="display:block;text-decoration:none;color:#0b6b3a;font-weight:700">
+ 🔔 Payment alerts on your phone (Telegram / ntfy) →</a>
 
 <div class="sec">REELS</div>
 <div class="box sw"><div class="txt"><b>Auto-post rashifal reels</b><span>One reel every hour, 6 AM–5 PM, to your Facebook page

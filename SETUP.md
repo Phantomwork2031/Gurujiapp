@@ -277,3 +277,10 @@ To connect the domain: Render → the service → Settings → Custom Domains �
   fallbacks) and opens on the buyer's own secret link /r/… — they can save it as PDF.
 - Price and year: `REPORT_PRICE` / `REPORT_YEAR` on Render (defaults 299 / 2027).
 - The 2 daily promo reels now sell this report (links: …/2027/fb, Instagram bio).
+
+## Payment alerts on your phone (free)
+Admin → Settings → "🔔 Payment alerts on your phone". Either:
+- Telegram: make a bot with @BotFather, put its token in Render as `TELEGRAM_BOT_TOKEN`, tap START in the bot,
+  then "Connect Telegram" on that page. The bot only writes to you.
+- ntfy app: subscribe to a long secret topic name and put it in Render as `NTFY_TOPIC`.
+Alerts: someone taps Pay / "I have paid" (2027 report or membership), and crisis alerts. Amount + order number only.

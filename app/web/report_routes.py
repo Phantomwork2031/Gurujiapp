@@ -122,6 +122,15 @@ async def view(request: Request, t: str | None = None):
     return {"view": await run_in_threadpool(svc.view, o)}
 
 
+@router.post("/api/report/tapped")
+async def tapped(request: Request):
+    svc = _svc(request)
+    data = await request.json()
+    o = await run_in_threadpool(_order, svc, (data or {}).get("t"))
+    await run_in_threadpool(svc.tapped_pay, o)
+    return {"ok": True}
+
+
 @router.post("/api/report/claim")
 async def claim(request: Request):
     svc = _svc(request)

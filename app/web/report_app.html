@@ -156,7 +156,7 @@
       <div>पूरी रिपोर्ट</div>
       <div class="amount">₹<span id="amt"></span></div>
       <div class="note">⚠️ ठीक <b>₹<span class="amt2"></span></b> ही भेजें — इन पैसों से हम आपका भुगतान पहचानते हैं।</div>
-      <a id="upiBtn" class="btn green" href="#">📲 UPI से ₹<span class="amt2"></span> भरें</a>
+      <a id="upiBtn" class="btn green" href="#" onclick="tapped()">📲 UPI से ₹<span class="amt2"></span> भरें</a>
       <div class="small">PhonePe · Google Pay · Paytm · कोई भी UPI ऐप</div>
       <div id="qrWrap" class="hidden"><p class="small">या दूसरे फ़ोन से यह QR स्कैन करें:</p><div class="qr" id="qr"></div></div>
       <div class="small" id="upiId"></div>
@@ -300,6 +300,9 @@ function render(v) {
 }
 function poll(ms) { timer = setTimeout(async () => { try { render((await api('/api/report/view?t=' + encodeURIComponent(token))).view); } catch (e) { poll(ms); } }, ms); }
 
+function tapped() {          // tell the owner someone is paying (never blocks the UPI app from opening)
+  try { navigator.sendBeacon('/api/report/tapped', new Blob([JSON.stringify({t: token})], {type: 'application/json'})); } catch (e) {}
+}
 async function claim() { try { render((await api('/api/report/claim', {t: token})).view); } catch (e) { alert(e.message); } }
 async function sendUtr() {
   const u = $('utr').value.replace(/\D/g, '');

@@ -30,6 +30,7 @@ from app.admin.payments_page import router as admin_payments_router
 from app.admin.meta_page import router as admin_meta_router
 from app.admin.reels_page import router as admin_reels_router
 from app.admin.reports_page import router as admin_reports_router
+from app.admin.notify_page import router as admin_notify_router
 from app.admin.settings_page import router as admin_settings_router
 from app.admin.status_page import router as admin_status_router
 from app.config import get_settings
@@ -38,6 +39,7 @@ from app.web.chat import router as chat_router
 from app.web.report_routes import router as report_router
 from app.web.service import ChatService
 from app.report.service import ReportService
+from app.notify import Notifier
 from app.brain.llm import LLMRouter
 
 settings = get_settings()
@@ -73,9 +75,15 @@ async def lifespan(app: FastAPI):
     app.state.chat = ChatService(store, free_questions=settings.free_questions,
                                  price=settings.membership_price, upi_id=settings.upi_id,
                                  payee=settings.upi_payee_name, merchant=settings.upi_merchant)
+    app.state.notifier = Notifier(
+        store, settings.telegram_bot_token.get_secret_value() if settings.telegram_bot_token else None,
+        settings.ntfy_topic.get_secret_value() if settings.ntfy_topic else None,
+        base_url=settings.public_link or settings.app_base_url or "")
+    app.state.chat.notifier = app.state.notifier
     app.state.reports = ReportService(store, app.state.chat._cached_geocode, lambda: LLMRouter.from_settings(settings),
                                       price=settings.report_price, year=settings.report_year,
-                                      upi_id=settings.upi_id, payee=settings.upi_payee_name)
+                                      upi_id=settings.upi_id, payee=settings.upi_payee_name,
+                                      notifier=app.state.notifier)
     worker = asyncio.create_task(_retry_worker(app))
     yield
     worker.cancel()
@@ -98,6 +106,7 @@ app.include_router(report_router)
 app.include_router(admin_login_router)          # the only /admin page without a password
 app.include_router(admin_home_router)
 app.include_router(admin_reports_router)
+app.include_router(admin_notify_router)
 app.include_router(admin_alerts_router)
 app.include_router(admin_settings_router)
 app.include_router(admin_reels_router)

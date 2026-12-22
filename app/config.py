@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # --- LLM providers (Stage 2) ---------------------------------------------
     gemini_api_key: SecretStr | None = None
+    telegram_bot_token: SecretStr | None = None   # owner's alert bot (from @BotFather)
+    ntfy_topic: SecretStr | None = None           # or: a secret ntfy.sh topic name
     groq_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
     # Models to try, in order, for each provider (comma-separated). If one is
